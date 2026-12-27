@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"github.com/google/uuid"
 	_ "modernc.org/sqlite"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -20,7 +21,16 @@ type SQLiteStore struct {
 }
 
 func Open(path string) (*SQLiteStore, error) {
-	db, err := sql.Open("sqlite", path)
+	// Reserve the writer before reading a snapshot. Upgrading a deferred
+	// transaction after another handle commits bypasses SQLite's busy timeout.
+	name, raw, _ := strings.Cut(path, "?")
+	params, err := url.ParseQuery(raw)
+	if err != nil {
+		return nil, err
+	}
+	params.Set("_txlock", "immediate")
+	params.Add("_pragma", "busy_timeout(5000)")
+	db, err := sql.Open("sqlite", name+"?"+params.Encode())
 	if err != nil {
 		return nil, err
 	}
@@ -29,7 +39,12 @@ func Open(path string) (*SQLiteStore, error) {
 		db.Close()
 		return nil, err
 	}
-	return &SQLiteStore{db: db, changed: make(chan struct{})}, nil
+	s := &SQLiteStore{db: db, changed: make(chan struct{})}
+	if err := s.write(context.Background(), migrateTurns); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return s, nil
 }
 func (s *SQLiteStore) Close() error { return s.db.Close() }
 func (s *SQLiteStore) write(ctx context.Context, f func(*sql.Tx) error) error {
@@ -110,16 +125,24 @@ func (s *scope) Apply(ctx context.Context, id ThreadID, e Event) (out Thread, er
 		}
 		e.Actor = s.h
 	}
-	e.At = time.Now().UTC()
+	var replay bool
 	err = s.write(ctx, func(tx *sql.Tx) error {
 		t, err := load(ctx, tx, s.w, id, false)
 		if err != nil {
 			return err
 		}
+		if s.human && e.RequestKey != "" {
+			replay, err = recordRequest(tx, t.Receipt, s.h.ID, e)
+			if err != nil || replay {
+				out = t
+				return err
+			}
+		}
+		e.At = time.Now().UTC()
 		out, err = save(tx, t, e)
 		return err
 	})
-	if err == nil {
+	if err == nil && !replay {
 		s.mu.Lock()
 		close(s.changed)
 		s.changed = make(chan struct{})
@@ -127,6 +150,26 @@ func (s *scope) Apply(ctx context.Context, id ThreadID, e Event) (out Thread, er
 	}
 	return
 }
+
+// Record the original action before interpreting a composer send against
+// the current thread. A failed transition rolls back its key as well.
+func recordRequest(tx *sql.Tx, r Receipt, actor HumanID, e Event) (bool, error) {
+	hash := sha256.Sum256(pack([]any{e.Kind, e.Body, e.Until, e.Version, e.requestBody}))
+	var prev []byte
+	err := tx.QueryRow("SELECT hash FROM desk_human_requests WHERE workspace_id=? AND thread_id=? AND actor_id=? AND request_key=?", r.Workspace, r.ID, actor, e.RequestKey).Scan(&prev)
+	if err == nil {
+		if !bytes.Equal(hash[:], prev) {
+			return false, Conflict
+		}
+		return true, nil
+	}
+	if err != sql.ErrNoRows {
+		return false, err
+	}
+	_, err = tx.Exec("INSERT INTO desk_human_requests VALUES(?,?,?,?,?)", r.Workspace, r.ID, actor, e.RequestKey, hash[:])
+	return false, err
+}
+
 func save(tx *sql.Tx, before Thread, e Event) (Thread, error) {
 	t, fx, err := Transition(before, e)
 	if err != nil {

@@ -7,21 +7,22 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 )
 
-func TestHTTP(t *testing.T) {
-	s := setup(t)
+func httpClient(t *testing.T, s *SQLiteStore) func(string, string, string, string, int) string {
+	t.Helper()
 	for _, id := range []AgentID{"a", "b"} {
 		if err := s.Register(context.Background(), Agent{id, "w"}, string(id)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	server := httptest.NewServer(Handler(s, Bearer{s, Human{"h", []WorkspaceID{"w", "other"}}, "h"}))
-	defer server.Close()
-	call := func(token, method, path, data string, status int) string {
+	t.Cleanup(server.Close)
+	return func(token, method, path, data string, status int) string {
 		t.Helper()
 		req, err := http.NewRequest(method, server.URL+path, strings.NewReader(data))
 		if err != nil {
@@ -41,6 +42,11 @@ func TestHTTP(t *testing.T) {
 		}
 		return string(b)
 	}
+}
+
+func TestHTTP(t *testing.T) {
+	s := setup(t)
+	call := httpClient(t, s)
 	const asks = "/v2/w/asks"
 	const data = `{"title":"Release","idempotency_key":"k"}`
 	original := call("a", "POST", asks, data, 200)
@@ -96,5 +102,98 @@ func TestHTTP(t *testing.T) {
 	var n, g int
 	if err := s.db.QueryRow("SELECT count(*),max(generation) FROM desk_dashboards WHERE workspace_id='w'").Scan(&n, &g); err != nil || n != 1 || g != 100 {
 		t.Fatal(n, g, err)
+	}
+}
+
+func TestHumanWebAnswers(t *testing.T) {
+	s := setup(t)
+	call := httpClient(t, s)
+	const inbox = "/v2/w/inbox/threads"
+	ask := func(data string) string {
+		t.Helper()
+		var r Receipt
+		if err := json.Unmarshal([]byte(call("a", "POST", "/v2/w/asks", data, 200)), &r); err != nil {
+			t.Fatal(err)
+		}
+		return string(r.ID)
+	}
+	checkEvents := func(id string, kinds ...string) {
+		t.Helper()
+		rows, err := s.db.Query("SELECT data FROM desk_outbox WHERE workspace_id='w' AND thread_id=? ORDER BY rowid", id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var got []string
+		for rows.Next() {
+			var raw []byte
+			var event OutboxEvent
+			if err := rows.Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(raw, &event); err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, event.Kind)
+		}
+		if rows.Err() != nil || !slices.Equal(got, kinds) {
+			t.Fatalf("outbox %v, want %v: %v", got, kinds, rows.Err())
+		}
+	}
+	check := func(body string, parts ...string) {
+		t.Helper()
+		for _, part := range parts {
+			if !strings.Contains(body, part) {
+				t.Fatalf("missing %s in %s", part, body)
+			}
+		}
+	}
+	if err := s.Register(context.Background(), Agent{"private", "other"}, "outside"); err != nil {
+		t.Fatal(err)
+	}
+	id := ask(`{"title":"What time?","idempotency_key":"free"}`)
+	thread := inbox + "/" + id
+	list := call("h", "GET", inbox, "", 200)
+	if strings.Contains(list, "private") {
+		t.Fatal("foreign agent leaked into workspace roster")
+	}
+	check(list, `"agents":[{`, `"id":"b"`, `"wake_state":"answer_only"`, `"last_signal_at":`, `"open_inbox_item_id":"`+id+`"`)
+	const answer = `{"body":"Noon","to_actor_id":"a","request_key":"answer"}`
+	for range 2 {
+		check(call("h", "POST", thread+"/reply", answer, 200), `"status":"answered"`, `"assurance":"direct"`, `"chosen_text":"Noon"`, `"mailbox":"waiting"`, `"version":2`, `"agents":[{`, `"wake_state":"answer_only"`)
+	}
+	const reply = `{"body":"Bring lunch","request_key":"reply","to_actor_id":"a"}`
+	for range 2 {
+		check(call("h", "POST", thread+"/reply", reply, 200), `"kind":"message"`, `"body":"Bring lunch"`, `"version":3`)
+	}
+	call("h", "POST", thread+"/reply", strings.Replace(reply, "lunch", "snacks", 1), 409)
+	call("h", "POST", thread+"/resolve", reply, 409)
+	check(call("h", "POST", thread+"/reply", answer, 200), `"version":3`)
+	checkEvents(id, "create", "decide", "reply")
+	stored, err := s.In("w").Get(context.Background(), "w", ThreadID(id))
+	if err != nil || len(stored.Entries) != 3 || len(stored.Answers) != 1 || stored.Answers[0].Assurance != Direct {
+		t.Fatal(stored, err)
+	}
+
+	for _, witnessed := range []bool{false, true} {
+		id := ask(fmt.Sprintf(`{"title":"Ship?","idempotency_key":"relay-%t","options":[{"label":"No","value":"no"}]}`, witnessed))
+		path := "/v2/w/asks/" + id
+		thread := inbox + "/" + id
+		call("a", "POST", path+"/relay", `{"answer":"Yes","evidence":"chat"}`, 200)
+		kinds := []string{"create", "relay"}
+		level := "relayed"
+		if witnessed {
+			call("b", "POST", path+"/witness", "{}", 200)
+			kinds = append(kinds, "witness")
+			level = "witnessed"
+		}
+		check(call("h", "GET", inbox, "", 200), `"inbox":1`, `"has_open_proposal":true`, `"open_inbox_item_id":"`+id+`"`)
+		check(call("h", "GET", thread, "", 200), `"status":"open"`, `"can_correct":true`, `"assurance":"`+level+`"`)
+		choice := fmt.Sprintf(`{"response_text":"No","version":%d,"request_key":"pick"}`, len(kinds))
+		for range 2 {
+			check(call("h", "POST", thread+"/decide", choice, 200), `"status":"answered"`, `"has_open_proposal":false`, `"chosen_text":"No"`, `"assurance":"direct"`)
+		}
+		call("h", "POST", thread+"/decide", strings.Replace(choice, "No", "Yes", 1), 409)
+		checkEvents(id, append(kinds, "answer.corrected")...)
 	}
 }

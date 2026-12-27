@@ -86,6 +86,8 @@ type Thread struct {
 	Entries      []Entry    `json:"entries,omitempty"`
 }
 type Event struct {
+	RequestKey     string
+	requestBody    map[string]json.RawMessage
 	Kind           string
 	Actor          Principal
 	At             time.Time

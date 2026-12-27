@@ -14,7 +14,6 @@
   import ThreadReader from "./ThreadReader.svelte";
   import DeskRecipients from "./DeskRecipients.svelte";
   import InboxMenus from "./InboxMenus.svelte";
-  import ComposeModal from "./ComposeModal.svelte";
   import ForkModal from "./ForkModal.svelte";
 
   let { host } = $props();
@@ -28,8 +27,11 @@
     ui.menu = null;
     if (restore) anchor?.focus();
   }
+  let composerInput = $state(null);
   setInboxContext({
     ...session,
+    ownerOnly: true,
+    onCorrectAnswer: session.onCorrectAnswer ?? (() => composerInput?.focus()),
     ui,
     me: { name: "You", initials: "Y" },
     AgentPicker: DeskRecipients,
@@ -91,14 +93,6 @@
     (warning = "Draft not saved. Copy your text before leaving.")}
 >
   <nav class="rail" aria-label="Inbox">
-    <button
-      class="btn"
-      type="button"
-      onclick={() => {
-        store.railOpen = false;
-        store.modal = "compose";
-      }}>New thread</button
-    >
     {#each MAILBOX_ORDER as box (box)}
       <button
         type="button"
@@ -120,32 +114,16 @@
       {#if href}<a {href}>{item.label}</a>{/if}
     {/each}
     {@render host.rail?.()}
-    {#each Object.entries(store.pending) as [key, items] (key)}
-      {#each items.filter((item) => item.action === "compose" && item.state === "failed") as item (item.id)}
-        <div role="alert">
-          {item.subject} · {item.error}
-          <button
-            type="button"
-            onclick={() =>
-              store.actions.retryPending(key, item.id, { asNew: item.expired })}
-            >{item.expired ? "Retry as new (may duplicate)" : "Retry"}</button
-          >
-        </div>
-      {/each}
-    {/each}
   </nav>
-  <div class="nx-list-col"><ThreadList {now} /></div>
-  <ThreadReader {now} />
+  <div class="nx-list-col"><ThreadList {now} canCompose={false} /></div>
+  <ThreadReader {now} bind:composerInput />
   {#if ui.mobile && store.railOpen}<button
       class="scrim nx-rail-scrim is-open"
       aria-label="Close navigation"
       onclick={() => (store.railOpen = false)}
     ></button>{/if}
   <InboxMenus />
-  {#if store.modal === "compose"}<ComposeModal
-      onClose={() => (store.modal = "")}
-    />
-  {:else if store.modal === "fork"}<ForkModal
+  {#if store.modal === "fork"}<ForkModal
       onClose={() => (store.modal = "")}
     />{/if}
   {#if warning || store.toast}

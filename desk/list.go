@@ -3,6 +3,7 @@ package desk
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"slices"
@@ -31,7 +32,7 @@ func (s *scope) List(ctx context.Context, box Mailbox, after string) (Page, erro
 		}
 	}
 	now := time.Now().UnixNano()
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return p, err
 	}

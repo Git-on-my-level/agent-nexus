@@ -6,6 +6,11 @@
   const answer = $derived(entry.answer?.assurance ? entry.answer : entry);
   const assurance = $derived(answer.assurance);
   const level = $derived(assurance?.level ?? assurance?.kind ?? assurance);
+  const canCorrect = $derived(
+    (level === "relayed" || level === "witnessed") &&
+      (answer.can_correct ??
+        (entry.kind !== "proposal" && level === "relayed")),
+  );
   const evidence = $derived(
     externalLink(assurance?.evidence_url ?? answer.evidence_url),
   );
@@ -22,7 +27,7 @@
     {#if evidence}<a href={evidence} target="_blank" rel="noopener noreferrer"
         >Evidence</a
       >{/if}
-    {#if level === "relayed" && onCorrectAnswer && answer.can_correct !== false}
+    {#if onCorrectAnswer && canCorrect}
       <button
         type="button"
         class="text-btn"

@@ -127,3 +127,130 @@ it("respects a saved undo window and keeps a rejected send editable after reload
     ),
   );
 });
+
+function deskAsk(entries = []) {
+  const owner = {
+    id: "agent-a",
+    actor_kind: "agent",
+    display: "Agent A",
+    wake_state: "answer_only",
+    lifecycle: "active",
+  };
+  const row = thread("1", {
+    owner_agent: owner,
+    has_open_proposal: true,
+    open_inbox_item_id: "1",
+  });
+  const { client } = fakeCore([row]);
+  const proposal = {
+    kind: "proposal",
+    id: "1:0",
+    inbox_item_id: "1",
+    status: "open",
+    title: "What time?",
+    alternatives: null,
+  };
+  const detail = {
+    thread: row,
+    entries: [proposal, ...entries],
+    agents: [owner],
+  };
+  client.list.mockResolvedValue({
+    threads: [row],
+    counts: { inbox: 1 },
+    agents: [owner],
+    default_recipient_actor_id: "",
+  });
+  client.get.mockResolvedValue(detail);
+  return { host: { client, principalKey: "human" }, detail, proposal };
+}
+
+it("answers an optionless ask in the composer and sends a follow-up reply to its owner", async () => {
+  const { host, detail, proposal } = deskAsk();
+  const answered = {
+    ...detail,
+    thread: {
+      ...detail.thread,
+      mailbox: "waiting",
+      turn: "needs_agent",
+      has_open_proposal: false,
+      open_inbox_item_id: "",
+    },
+    entries: [
+      { ...proposal, status: "answered" },
+      {
+        kind: "decision",
+        id: "1:1",
+        proposal_event_id: proposal.id,
+        chosen_text: "Noon",
+        assurance: "direct",
+        actor: { kind: "human" },
+      },
+    ],
+  };
+  host.client.reply.mockResolvedValue(answered);
+  const view = render(DeskInboxShell, { host });
+  const input = await view.findByRole("textbox", { name: "Answer" });
+  expect(view.container.querySelector('[aria-label="New thread"]')).toBeNull();
+  expect(view.queryByText("New thread")).toBeNull();
+  const send = view.getByRole("button", { name: "Send" });
+  expect(send.disabled).toBe(false);
+  vi.useFakeTimers();
+  try {
+    for (const [i, body] of ["Noon", "Bring lunch"].entries()) {
+      await fireEvent.input(input, { target: { value: body } });
+      await fireEvent.click(send);
+      await vi.advanceTimersByTimeAsync(4001);
+      expect(host.client.reply).toHaveBeenNthCalledWith(
+        i + 1,
+        "1",
+        expect.objectContaining({
+          body,
+          to_actor_id: "agent-a",
+          request_key: expect.any(String),
+        }),
+      );
+      expect(view.getByText("Verified human answer")).toBeTruthy();
+      expect(view.getByRole("textbox", { name: "Reply" })).toBe(input);
+      expect(send.disabled).toBe(false);
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each(["relayed", "witnessed"])(
+  "keeps a %s proposal actionable for a human correction without a host callback",
+  async (assurance) => {
+    const { host, proposal } = deskAsk([
+      {
+        kind: "decision",
+        id: "1:1",
+        proposal_event_id: "1:0",
+        chosen_text: "Yes",
+        assurance,
+        can_correct: true,
+      },
+    ]);
+    proposal.alternatives = [{ label: "Yes" }, { label: "No" }];
+    const view = render(DeskInboxShell, { host });
+    await fireEvent.click(await view.findByText("Correct answer"));
+    expect(document.activeElement).toBe(
+      view.getByRole("textbox", { name: "Answer" }),
+    );
+    const no = view.getByRole("radio", { name: "No" });
+    expect(no.disabled).toBe(false);
+    await fireEvent.click(no);
+    await waitFor(() =>
+      expect(host.client.decide).toHaveBeenCalledWith(
+        "1",
+        expect.objectContaining({
+          inbox_item_id: "1",
+          response_text: "No",
+          to_actor_id: "agent-a",
+          request_key: expect.any(String),
+        }),
+      ),
+    );
+  },
+);

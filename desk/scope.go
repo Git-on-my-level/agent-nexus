@@ -30,6 +30,29 @@ func (s *scope) agent() bool { return !s.human && s.w != "" }
 func (s *scope) allows(w WorkspaceID) bool {
 	return s.agent() && s.w == w || s.h.ID != "" && s.h.allows(w)
 }
+
+// Agents returns a bounded roster for a single authorized workspace.
+// Never combine recipients across workspaces in the account-wide inbox.
+func (s *scope) Agents(ctx context.Context) ([]Agent, error) {
+	if !s.human || !s.allows(s.w) {
+		return nil, Forbidden
+	}
+	rows, err := s.db.QueryContext(ctx, "SELECT agent_id FROM desk_agents WHERE workspace_id=? ORDER BY agent_id LIMIT 100", s.w)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var agents []Agent
+	for rows.Next() {
+		a := Agent{Workspace: s.w}
+		if err := rows.Scan(&a.ID); err != nil {
+			return nil, err
+		}
+		agents = append(agents, a)
+	}
+	return agents, rows.Err()
+}
+
 func (s *scope) Find(ctx context.Context, id AgentID, key string) (r Receipt, err error) {
 	if !s.agent() {
 		return r, Forbidden
@@ -116,7 +139,7 @@ func (s *scope) Get(ctx context.Context, w WorkspaceID, id ThreadID) (Thread, er
 	if !s.allows(w) {
 		return Thread{}, Forbidden
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return Thread{}, err
 	}

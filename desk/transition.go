@@ -33,6 +33,17 @@ func Transition(t Thread, e Event) (Thread, []Effect, error) {
 		return t, nil, Forbidden
 	}
 	old, answered := Effective(t.Answers)
+	// A web composer submission answers an outstanding ask. Explicit
+	// replies from other callers remain messages, even on an open ask.
+	if e.Kind == "respond" {
+		if !isHuman {
+			return t, nil, Forbidden
+		}
+		e.Kind = "reply"
+		if t.AskID != "" && old.Assurance != Direct {
+			e.Kind = "decide"
+		}
+	}
 	body := strings.TrimSpace(e.Body)
 	ans := Answer{Text: body, At: e.At}
 	kind := e.Kind
@@ -45,19 +56,14 @@ func Transition(t Thread, e Event) (Thread, []Effect, error) {
 		if !validate.Brief(q.Title, q.Body, q.Situation, q.Impact, q.Recommendation, q.Why, q.Approval) || !validate.Webhook(q.Webhook) || reviewlinks.ValidateLinks(reviewlinks.Objects(q.Links)) != nil {
 			return t, nil, Invalid
 		}
-		t = Thread{Receipt: e.Receipt, Agent: a.ID, Ask: q, Turn: "needs_human"}
+		t = Thread{Receipt: e.Receipt, Agent: a.ID, Ask: q}
 		body = q.Body
 		if kind == "tell" {
 			t.AskID = ""
-			t.Turn = "needs_agent"
 		}
 	case "reply":
 		if body == "" {
 			return t, nil, Invalid
-		}
-		t.Turn = "needs_agent"
-		if isAgent && t.AskID != "" && !answered {
-			t.Turn = "needs_human"
 		}
 	case "decide":
 		if !isHuman {
@@ -122,7 +128,12 @@ func Transition(t Thread, e Event) (Thread, []Effect, error) {
 		}
 		t.Answers = append(t.Answers[:len(t.Answers):len(t.Answers)], ans)
 		fx.Answer = &ans
-		t.Turn = "needs_agent"
+	}
+	// Persist the same open-proposal projection used by mailbox counts and
+	// pagination. A relay or witness never takes the human's turn.
+	t.Turn = "needs_agent"
+	if t.AskID != "" && old.Assurance != Direct && ans.Assurance != Direct {
+		t.Turn = "needs_human"
 	}
 	if kind != "snooze" {
 		t.SnoozedUntil = nil

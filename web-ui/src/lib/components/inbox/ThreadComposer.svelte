@@ -45,7 +45,7 @@
     input = $bindable(null),
   } = $props();
 
-  const { durableDraft, store, actions, openMenu, closeMenu, ui } =
+  const { durableDraft, store, actions, openMenu, closeMenu, ui, ownerOnly } =
     inboxContext();
 
   const key = $derived(row.key);
@@ -57,7 +57,7 @@
   // Seen recently but nothing can wake it: replies wait for its check-in.
   const checkIn = $derived(to?.wake_state === "answer_only");
   $effect(() => {
-    if ((offline || checkIn) && row.workspaceKey)
+    if (!ownerOnly && (offline || checkIn) && row.workspaceKey)
       void store.ensureAllAgents(row.workspaceKey);
   });
   const agents = $derived(store.agentsFor(row.workspaceKey));
@@ -65,7 +65,7 @@
   // typing `@` never waits on the first page of agents.
   $effect(() => {
     const workspaceKey = row.workspaceKey;
-    if (!workspaceKey) return;
+    if (ownerOnly || !workspaceKey) return;
     const warm = () => void store.ensureAllAgents(workspaceKey);
     if (typeof requestIdleCallback === "function") {
       const handle = requestIdleCallback(warm);
@@ -76,7 +76,7 @@
   });
   const peers = $derived(compactHostLabels(to ? [...agents, to] : agents));
   const alt = $derived(
-    offline || checkIn
+    !ownerOnly && (offline || checkIn)
       ? agents.find((a) => a.wake_state === "online" && a.id !== to?.id)
       : null,
   );
@@ -168,11 +168,13 @@
   );
   const wakeFailed = $derived(row.delivery?.state === "failed");
   const placeholder = $derived(
-    wakeFailed
-      ? `Add more for ${who.name}… (your reply is saved)`
-      : hasProposal && !ui.mobile
-        ? "Reply, or add a note to your choice…"
-        : `Reply to ${who.name}…`,
+    ownerOnly && hasProposal
+      ? "Type your answer…"
+      : wakeFailed
+        ? `Add more for ${who.name}… (your reply is saved)`
+        : hasProposal && !ui.mobile
+          ? "Reply, or add a note to your choice…"
+          : `Reply to ${who.name}…`,
   );
   // A draft that repeats the reply already in the thread (a restored copy,
   // or a retype after a failed wake) needs an explicit "Send anyway".
@@ -382,6 +384,15 @@
               </button>
             {/if}
           </div>
+        {:else if checkIn && ownerOnly}
+          <div class="composer-notice" role="status">
+            <Icon name="clock" />
+            <p>
+              <b translate="no">{whoLabel}</b> can read your {hasProposal
+                ? "answer"
+                : "reply"} at its next check-in.
+            </p>
+          </div>
         {:else if checkIn}
           <div class="composer-notice" role="status">
             <Icon name="clock" />
@@ -433,9 +444,12 @@
           <button
             class="composer-to"
             type="button"
-            aria-haspopup="menu"
+            disabled={ownerOnly}
+            aria-haspopup={ownerOnly ? undefined : "menu"}
             aria-expanded="false"
-            aria-label="Recipient: {who.full}, {presence.label}. Change recipient"
+            aria-label="Recipient: {who.full}, {presence.label}{ownerOnly
+              ? ''
+              : '. Change recipient'}"
             title={who.full}
             onclick={(event) => {
               void store.ensureAllAgents(row.workspaceKey);
@@ -452,7 +466,7 @@
                   {peers}
                 /></span
               >{/if}
-            <Icon name="chevD" />
+            {#if !ownerOnly}<Icon name="chevD" />{/if}
           </button>
           <textarea
             bind:this={input}
@@ -461,7 +475,7 @@
             name="reply"
             rows="1"
             {placeholder}
-            aria-label="Reply"
+            aria-label={ownerOnly && hasProposal ? "Answer" : "Reply"}
             autocomplete="off"
             value={draft}
             use:durableDraft={target}

@@ -17,6 +17,7 @@ type Scope interface {
 	Count(context.Context, AgentID) (int, error)
 	Poll(context.Context, AgentID, []AskID, time.Duration) ([]Thread, error)
 	List(context.Context, Mailbox, string) (Page, error)
+	Agents(context.Context) ([]Agent, error)
 	Claim(context.Context, AgentID, time.Time) (OutboxEvent, error)
 	Ack(context.Context, AgentID, string, time.Time) error
 	Put(context.Context, DashboardSnapshot) error
