@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { slicePanelData } from "../../src/lib/reportSources.js";
+import {
+  buildReportChartOption,
+  validateReportChart,
+} from "../../src/lib/visualReportCharts.js";
 import { validateSnapshotReport } from "../../src/lib/visualReports.js";
 import {
   VISUAL_REPORT_EXAMPLE_OBSERVED_AT,
@@ -238,5 +242,62 @@ describe("snapshot reports", () => {
       },
     };
     expect(slicePanelData("chart", heatmap, 2)).toBe(heatmap);
+
+    // Shorter positional series slice by category offset; empty windows stay chart-valid
+    const shortAndSparse = {
+      option: {
+        xAxis: [
+          { type: "category", data: ["D1", "D2", "D3", "D4"] },
+          { type: "value" },
+        ],
+        yAxis: { type: "value" },
+        series: [
+          { type: "line", name: "Three", data: [10, 20, 30] },
+          { type: "line", name: "Two", data: [10, 20] },
+          { type: "scatter", name: "Early", data: [["D1", 99]] },
+          {
+            type: "scatter",
+            name: "ValueAxis",
+            xAxisIndex: 1,
+            data: [[100, 5]],
+          },
+        ],
+      },
+    };
+    const slicedEdge = slicePanelData("chart", shortAndSparse, 2);
+    expect(slicedEdge.option.xAxis[0].data).toEqual(["D3", "D4"]);
+    expect(slicedEdge.option.series[0].data).toEqual([30]);
+    expect(slicedEdge.option.series[1].data).toEqual([null]);
+    expect(slicedEdge.option.series[2].data).toEqual([["D3", null]]);
+    expect(slicedEdge.option.series[3].data).toEqual([[100, 5]]);
+    expect(validateReportChart(slicedEdge)).toEqual([]);
+    expect(buildReportChartOption(slicedEdge)).not.toBeNull();
+
+    // Numeric category labels match string tuple coordinates
+    const numericCats = {
+      option: {
+        xAxis: { type: "category", data: [1, 2, 3] },
+        yAxis: { type: "value" },
+        series: [
+          {
+            type: "scatter",
+            name: "Pts",
+            data: [
+              ["1", 10],
+              ["2", 20],
+              ["3", 30],
+            ],
+          },
+        ],
+      },
+    };
+    const slicedNum = slicePanelData("chart", numericCats, 2);
+    expect(slicedNum.option.xAxis.data).toEqual([2, 3]);
+    expect(slicedNum.option.series[0].data).toEqual([
+      ["2", 20],
+      ["3", 30],
+    ]);
+    expect(validateReportChart(slicedNum)).toEqual([]);
+    expect(buildReportChartOption(slicedNum)).not.toBeNull();
   });
 });

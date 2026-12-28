@@ -77,34 +77,47 @@ export function slicePanelData(type, data, sliceLast) {
   }
   if (axes.length !== 1) return data;
   const target = axes[0];
-  const total = target.axis.data.length;
+  const origLabels = target.axis.data;
+  const total = origLabels.length;
   if (total <= sliceLast) return data;
-  const slicedLabels = target.axis.data.slice(-sliceLast);
-  const allowed = new Set(slicedLabels);
+  const offset = total - sliceLast;
+  const slicedLabels = origLabels.slice(offset);
+  const allowed = new Set(slicedLabels.map(String));
   const nextAxis = { ...target.axis, data: slicedLabels };
   const nextDimValue = target.isArray
     ? opt[target.dim].map((a, i) => (i === target.idx ? nextAxis : a))
     : nextAxis;
   const pairIndex = target.dim === "xAxis" ? 0 : 1;
+  const indexKey = `${target.dim}Index`;
+  const emptyTuple =
+    pairIndex === 0 ? [slicedLabels[0], null] : [null, slicedLabels[0]];
   const nextSeries = opt.series.map((s) => {
     if (
       !["line", "bar", "scatter"].includes(s?.type) ||
-      !Array.isArray(s.data)
+      !Array.isArray(s.data) ||
+      (s[indexKey] ?? 0) !== target.idx
     ) {
       return s;
     }
-    if (s.data.length === total && !Array.isArray(s.data[0])) {
-      return { ...s, data: s.data.slice(-sliceLast) };
+    const hasTuples = s.data.some(Array.isArray);
+    if (!hasTuples) {
+      const sliced = s.data.slice(offset);
+      return { ...s, data: sliced.length ? sliced : [null] };
     }
-    if (s.data.length > 0 && Array.isArray(s.data[0])) {
-      return {
-        ...s,
-        data: s.data.filter(
-          (pt) => Array.isArray(pt) && allowed.has(pt[pairIndex]),
-        ),
-      };
+    const filtered = [];
+    for (let i = 0; i < s.data.length; i++) {
+      const pt = s.data[i];
+      if (Array.isArray(pt)) {
+        if (pt[pairIndex] != null && allowed.has(String(pt[pairIndex]))) {
+          filtered.push(pt);
+        }
+      } else if (i >= offset && i < total) {
+        filtered.push(
+          pairIndex === 0 ? [origLabels[i], pt] : [pt, origLabels[i]],
+        );
+      }
     }
-    return s;
+    return { ...s, data: filtered.length ? filtered : [emptyTuple] };
   });
   return {
     ...data,
