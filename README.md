@@ -23,3 +23,10 @@ From desk/ with the bootstrap token in your environment, try
 
 Use the same client with dash push SLUG FILE and increasing generation numbers.
 See [the map](docs/map.md) for implementation and release details.
+
+## Works well with
+
+Agent Nexus runs standalone as a single Decision Desk and snapshot server. When running a larger agent fleet, it composes cleanly with:
+
+- **[agent-condom (`acdm`)](https://github.com/Git-on-my-level/agent-condom)** — a self-hostable human firewall (`driver = "anx_desk"` built in) that filters routine asks, bounces incomplete ones, and escalates only reserved decisions to your Desk.
+- **[Shared Context](https://github.com/Git-on-my-level/shared-context)** — a private Postgres + HTTP MCP hub for shared agent state, dashboard views (`source.ctx`), and optional append-only standing decision ledgers.
