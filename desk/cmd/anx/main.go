@@ -16,8 +16,10 @@ import (
 	"time"
 )
 
+var version = "v2.0.0"
+
 func main() {
-	if err := run(); err != nil {
+	if err := run(os.Args[1:], os.Getenv, os.Stdin, os.Stdout, os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
@@ -35,25 +37,46 @@ const usage = `anx [flags] command arguments
   dash get [SLUG]
 `
 
-func run() error {
-	base := flag.String("url", os.Getenv("ANX_DESK_URL"), "Desk URL")
-	token := flag.String("token", os.Getenv("ANX_DESK_TOKEN"), "bearer token")
-	workspace := flag.String("workspace", os.Getenv("ANX_DESK_WORKSPACE"), "workspace ID")
-	raw := flag.Bool("json", false, "compact JSON output")
-	key := flag.String("key", "", "idempotency key for ask or tell")
-	wait := flag.Duration("wait", 30*time.Second, "await timeout (up to 30s)")
-	flag.Usage = func() { fmt.Fprint(os.Stderr, usage); flag.PrintDefaults() }
-	flag.Parse()
+func run(argv []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("anx", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	base := fs.String("url", "", "Desk URL (default ANX_DESK_URL or http://127.0.0.1:8080)")
+	token := fs.String("token", "", "bearer token (default ANX_DESK_TOKEN)")
+	workspace := fs.String("workspace", "", "workspace ID (default ANX_DESK_WORKSPACE or local)")
+	raw := fs.Bool("json", false, "compact JSON output")
+	key := fs.String("key", "", "idempotency key for ask or tell")
+	wait := fs.Duration("wait", 30*time.Second, "await timeout (up to 30s)")
+	showVersion := fs.Bool("version", false, "print CLI version and exit")
+	fs.Usage = func() { fmt.Fprint(stderr, usage); fs.PrintDefaults() }
+	if err := fs.Parse(argv); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	if *showVersion {
+		fmt.Fprintln(stdout, version)
+		return nil
+	}
+	if *base == "" {
+		*base = getenv("ANX_DESK_URL")
+	}
 	if *base == "" {
 		*base = "http://127.0.0.1:8080"
+	}
+	if *workspace == "" {
+		*workspace = getenv("ANX_DESK_WORKSPACE")
 	}
 	if *workspace == "" {
 		*workspace = "local"
 	}
 	if *token == "" {
+		*token = getenv("ANX_DESK_TOKEN")
+	}
+	if *token == "" {
 		return errors.New("set ANX_DESK_TOKEN or --token")
 	}
-	args := flag.Args()
+	args := fs.Args()
 	if len(args) < 2 {
 		return errors.New(usage)
 	}
@@ -69,7 +92,7 @@ func run() error {
 	method := "POST"
 	payload := map[string]any{}
 	read := func(name string) error {
-		var input io.Reader = os.Stdin
+		var input io.Reader = stdin
 		if name != "-" {
 			f, err := os.Open(name)
 			if err != nil {
@@ -175,13 +198,17 @@ func run() error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
+		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		if msg := strings.TrimSpace(string(detail)); msg != "" {
+			return fmt.Errorf("Desk returned %s: %s", resp.Status, msg)
+		}
 		return fmt.Errorf("Desk returned %s", resp.Status)
 	}
 	var result json.RawMessage
 	if err = json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		return err
 	}
-	enc := json.NewEncoder(os.Stdout)
+	enc := json.NewEncoder(stdout)
 	if !*raw {
 		enc.SetIndent("", "  ")
 	}

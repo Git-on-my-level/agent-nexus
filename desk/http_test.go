@@ -211,4 +211,7 @@ func TestHumanWebAnswers(t *testing.T) {
 		call("h", "POST", thread+"/decide", strings.Replace(choice, "No", "Yes", 1), 409)
 		checkEvents(id, append(kinds, "answer.corrected")...)
 	}
+
+	bad := call("a", "PUT", "/v2/w/dashboards/bad-report", `{"generation":1,"report":{"kind":"anx.visual-report","schema_version":1,"title":"Bad","summary":"Bad","generated_at":"2026-12-27T00:00:00Z","projects":[],"sources":[],"panels":[]}}`, 400)
+	check(bad, `"error":"Bad Request"`, `"details":[`, `projects`)
 }

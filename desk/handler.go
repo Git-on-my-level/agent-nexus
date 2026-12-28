@@ -36,6 +36,13 @@ func decode(r *http.Request, v any) error {
 	}
 	return nil
 }
+type ValidationError struct {
+	Details []string
+}
+
+func (e *ValidationError) Error() string { return Invalid.Error() }
+func (e *ValidationError) Unwrap() error { return Invalid }
+
 func (h api) handle(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
@@ -62,16 +69,21 @@ func (h api) handle(w http.ResponseWriter, r *http.Request) {
 			switch {
 			case errors.Is(err, sql.ErrNoRows):
 				code = 404
-			case err == Forbidden:
+			case errors.Is(err, Forbidden):
 				code = 403
-			case err == Invalid:
+			case errors.Is(err, Invalid):
 				code = 400
-			case err == Conflict:
+			case errors.Is(err, Conflict):
 				code = 409
 			default:
 				code = 500
 			}
-			out = obj{"error": http.StatusText(code)}
+			body := obj{"error": http.StatusText(code)}
+			var ve *ValidationError
+			if errors.As(err, &ve) && len(ve.Details) > 0 {
+				body["details"] = ve.Details
+			}
+			out = body
 		}
 	}
 	w.WriteHeader(code)
