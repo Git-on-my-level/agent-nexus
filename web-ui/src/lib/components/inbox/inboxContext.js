@@ -16,7 +16,9 @@ const KEY = INBOX_CONTEXT_KEY;
  *                preferences, subject(ref, workspaceKey) } hrefs, and an
  *                optional workspaceWaitCopy(workspaceKey) => string shown
  *                while a cached workspace is slow to answer a thread read
- *   me         { name, initials }
+ *   me         { name, initials, secondary? }
+ *   moreLinks  account-menu links, already checked by navLinks()
+ *   signOut    () => void, or null when the host has no sign-out
  *   theme      ThemeStore
  *
  * @param {any} value

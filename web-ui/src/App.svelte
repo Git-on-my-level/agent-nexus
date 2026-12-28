@@ -1,7 +1,12 @@
 <script>
+  import { onMount } from "svelte";
+  import TooltipHost from "$lib/components/TooltipHost.svelte";
   import DeskInboxShell from "$lib/components/inbox/DeskInboxShell.svelte";
   import SnapshotReport from "$lib/components/reports/SnapshotReport.svelte";
   import { createInboxThreadsClient } from "$lib/api/inboxThreads.js";
+  import { theme } from "$lib/stores/theme.svelte.js";
+
+  onMount(() => theme.start());
 
   const slug = new URLSearchParams(location.search).get("dashboard");
   let workspace = $state("local");
@@ -39,10 +44,12 @@
 </script>
 
 {#if host}
-  <DeskInboxShell {host} />
+  <div class="inbox"><DeskInboxShell {host} /></div>
 {:else if report}
-  <a href="/">Inbox</a>
-  <SnapshotReport {report} />
+  <main class="report">
+    <a href="/">Inbox</a>
+    <SnapshotReport {report} />
+  </main>
 {:else}
   <form onsubmit={connect}>
     <h1>{slug || "Decision Desk"}</h1>
@@ -55,8 +62,12 @@
     <form><label>Dashboard slug <input name="dashboard" required /></label><button>View dashboard</button></form>
   {/if}
 {/if}
+<TooltipHost />
 
 <style>
+  .inbox { height: 100dvh; }
+  .report { max-width: 72rem; margin: 0 auto; padding: 2rem 1.25rem; display: grid; gap: 1rem; }
+  .report > a { color: var(--text-secondary); font-size: var(--text-sm); }
   form { margin: 8vh auto; max-width: 24rem; padding: 1rem; display: grid; gap: 1rem; }
   input, button { display: block; width: 100%; border: 1px solid var(--line); padding: .6rem; border-radius: .5rem; }
   button { background: var(--bg-inverse); color: var(--bg-surface); }

@@ -1,5 +1,5 @@
 /* Threaded Inbox: Shell grid, thread list, thread rows and the reader header.
-   The rail itself is the shared AppRail ($lib/components/layout/appRail.css).
+   The rail itself is DeskRail (deskRail.css).
    Scoped under .nx; colour tokens come from app.css. */
 .nx {
   position: relative;

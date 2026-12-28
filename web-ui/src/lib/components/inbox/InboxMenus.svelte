@@ -1,4 +1,6 @@
 <script>
+  import { tooltip } from "$lib/actions/tooltip.js";
+  import { theme } from "$lib/stores/theme.svelte.js";
   import { snoozePresets } from "$lib/inboxThreadModel.js";
   import Icon from "$lib/components/ui/Icon.svelte";
   import { copyText } from "$lib/clipboard.js";
@@ -10,13 +12,12 @@
    * opened from the sliding mobile rail still positions against the viewport.
    * `ui.menu` = { kind, anchor, data }.
    */
-  const {
-    store,
-    actions,
-    ui,
-    closeMenu,
-    links,
-  } = inboxContext();
+  const context = inboxContext();
+  const { store, actions, ui, closeMenu, links } = context;
+  // The host's account can load after the Inbox mounts, so these stay live.
+  const me = $derived(context.me);
+  const moreLinks = $derived(context.moreLinks);
+  const signOut = $derived(context.signOut);
 
   const menu = $derived(ui.menu);
   const data = $derived(menu?.data ?? {});
@@ -110,6 +111,68 @@
             })}
         >
           <Icon name="x" /><span class="menu-item-text">Clear filters</span>
+        </button>
+      {/if}
+    {:else if menu.kind === "rail-more"}
+      <div class="menu-account">
+        <span class="avatar is-me" aria-hidden="true">{me.initials}</span>
+        <span class="menu-item-text"
+          ><span
+            class="menu-account-name"
+            translate="no"
+            use:tooltip={{ text: me.name, ifClipped: true }}>{me.name}</span
+          >{#if me.secondary}<span class="menu-item-sub">{me.secondary}</span
+            >{/if}</span
+        >
+      </div>
+      <div class="menu-sep"></div>
+      {#if moreLinks.length}
+        {#each moreLinks as item (item.href)}
+          <a
+            class="menu-item"
+            role="menuitem"
+            href={item.href}
+            onclick={() => closeMenu(false)}
+          >
+            <Icon name={item.icon || "link"} /><span class="menu-item-text"
+              >{item.label}</span
+            >
+          </a>
+        {/each}
+        <div class="menu-sep"></div>
+      {/if}
+      <button
+        class="menu-item"
+        type="button"
+        role="menuitem"
+        onclick={() => act(() => theme.toggle())}
+      >
+        <Icon name={theme.resolved === "dark" ? "sun" : "moon"} /><span
+          class="menu-item-text"
+          >{theme.resolved === "dark"
+            ? "Light appearance"
+            : "Dark appearance"}</span
+        >
+      </button>
+      <button
+        class="menu-item"
+        type="button"
+        role="menuitem"
+        onclick={() => act(() => (ui.shortcuts = true))}
+      >
+        <Icon name="keyboard" /><span class="menu-item-text"
+          >Keyboard shortcuts</span
+        >
+      </button>
+      {#if signOut}
+        <div class="menu-sep"></div>
+        <button
+          class="menu-item"
+          type="button"
+          role="menuitem"
+          onclick={() => act(signOut)}
+        >
+          <Icon name="signOut" /><span class="menu-item-text">Sign out</span>
         </button>
       {/if}
     {/if}

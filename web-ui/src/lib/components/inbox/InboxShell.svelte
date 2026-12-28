@@ -4,12 +4,13 @@
   import { durableDraft } from "$lib/actions/durableDraft.js";
   let { store, links = {}, me } = $props();
   const host = $derived({
+    me,
+    primaryNav: Array.isArray(links.nav) ? links.nav : [],
     navItems: Array.isArray(links.more) ? links.more : [],
     signOut: typeof links.signOut === "function" ? links.signOut : null,
   });
   const session = $derived({
     store,
-    me,
     actions: store.actions,
     links: { ...links, externalOnly: true },
     durableDraft(node, target) {

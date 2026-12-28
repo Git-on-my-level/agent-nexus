@@ -19,11 +19,28 @@ export function externalLink(value) {
 }
 
 /**
+ * Host navigation items that are safe to link: absolute external URLs and
+ * same-origin paths. Anything else is dropped.
+ * @param {Array<{href: string, label: string, icon?: string}> | undefined} items
+ */
+export function navLinks(items) {
+  return (items ?? []).flatMap((item) => {
+    const href =
+      externalLink(item.href) ??
+      (/^\/(?![/\\])/.test(item.href) ? item.href : null);
+    return href ? [{ ...item, href }] : [];
+  });
+}
+
+/**
  * One host per authenticated inbox. principalKey must be stable and unique
  * across accounts AND inboxes on the origin. Bind the client to that identity.
  * @param {{client: object, principalKey: string,
  * resolveSubjectLink?: (ref: string) => string|null,
- * navItems?: Array<{href:string,label:string}>, rail?: import("svelte").Snippet,
+ * me?: {name: string, initials: string, secondary?: string},
+ * primaryNav?: Array<{href:string,label:string,icon?:string}>,
+ * navItems?: Array<{href:string,label:string,icon?:string}>,
+ * signOut?: () => void, rail?: import("svelte").Snippet,
  * onCorrectAnswer?: (entry: object) => void}} host
  */
 export function createAttentionHost(host) {

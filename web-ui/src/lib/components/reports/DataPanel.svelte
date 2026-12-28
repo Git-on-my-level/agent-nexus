@@ -65,27 +65,31 @@
 </script>
 
 <article
-  class="min-w-0 rounded-md border border-hairline p-4"
+  class="report-panel"
   data-report-panel={panel.id}
   aria-label={panel.title}
 >
-  <h3 class="font-medium">{panel.title}</h3>
-  <p
-    class="mb-3 text-meta text-secondary"
-    class:warning={status.stale || status.unavailable}
-  >
-    {status.text}
-    {#if fallback}
-      <span class="rounded bg-sunken px-2 py-0.5 text-secondary"
-        >Fallback snapshot{fallback.as_of ? ` · ${fallback.as_of}` : ""}</span
-      >
-    {/if}
-  </p>
+  <header class="report-panel-head">
+    <h3>{panel.title}</h3>
+    <p
+      class="report-panel-meta"
+      class:warning={status.stale || status.unavailable}
+    >
+      {status.text}
+      {#if fallback}
+        <span class="report-panel-fallback"
+          >Fallback snapshot{fallback.as_of
+            ? ` · ${fallback.as_of}`
+            : ""}</span
+        >
+      {/if}
+    </p>
+  </header>
   {#if status.unavailable && !fallback}
-    {#if panel.message}<p>{panel.message}</p>{/if}
+    {#if panel.message}<p class="report-panel-note">{panel.message}</p>{/if}
   {:else if panel.type === "metric"}
     {@const metric = metricValue(data.value, { unit: data.unit })}
-    <strong class="text-2xl"
+    <strong class="report-metric"
       >{#if metric.available}{metric.text}{:else}<UnavailableValue
           reason={metric.reason}
         />{/if}</strong
@@ -95,8 +99,8 @@
   {:else if panel.type === "metric-chart" && data.points?.length}
     <ReportChart data={metricChartData(data)} title={panel.title} />
   {:else if ["table", "evidence-table"].includes(panel.type) && data.columns?.length && data.rows?.length}
-    <div class="overflow-x-auto">
-      <table class="w-full text-left" aria-label={panel.title}>
+    <div class="report-table-wrap">
+      <table aria-label={panel.title}>
         <thead
           ><tr
             >{#each data.columns as column}<th scope="col">{column}</th
@@ -107,7 +111,7 @@
           >{#each data.rows as row}<tr>
               {#each data.columns.keys() as i}
                 {@const cell = (row.cells ?? row)[i]}
-                <td class="border-t border-hairline py-2 pr-3">
+                <td>
                   {#if isMeterCell(cell)}
                     {@const pct = meterPercent(cell.meter)}
                     {@const label = cell.label ?? `${Math.round(pct)}%`}
@@ -140,85 +144,169 @@
       </table>
     </div>
   {:else if panel.type === "explanation" && data.text}
-    <p class="whitespace-pre-wrap">{data.text}</p>
+    <p class="report-panel-text">{data.text}</p>
   {:else if (panel.type === "callout" && data.text) || (["metric-strip", "comparison"].includes(panel.type) && data.items?.length)}
     <ReportDetails panel={{ ...panel, data }} />
   {:else}
-    <p>No data available</p>
+    <p class="report-panel-note">No data available</p>
   {/if}
 </article>
 
 <style>
-  .warning {
+  .report-panel {
+    min-width: 0;
+    padding: var(--space-14) var(--space-16) var(--space-16);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+  }
+  .report-panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-12);
+    margin-bottom: var(--space-12);
+  }
+  h3 {
+    font-size: var(--text-md);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-snug);
+  }
+  .report-panel-meta {
+    font-size: var(--text-xs);
+    line-height: var(--leading-snug);
+    color: var(--text-tertiary);
+  }
+  .report-panel-meta.warning {
     color: var(--status-warn);
   }
+  .report-panel-fallback {
+    display: inline-block;
+    margin-left: var(--space-4);
+    padding: 0 var(--space-6);
+    border-radius: var(--radius-xs);
+    background: var(--bg-sunken);
+    color: var(--text-secondary);
+  }
+  .report-panel-note {
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+  }
+  .report-panel-text {
+    font-size: var(--text-md);
+    line-height: var(--leading-prose);
+    white-space: pre-wrap;
+  }
+  .report-metric {
+    font-size: 28px;
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-tight);
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Rows run to the card's edges, so the hover tint reads as one band. */
+  .report-table-wrap {
+    margin: 0 calc(var(--space-16) * -1) calc(var(--space-8) * -1);
+    overflow-x: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  th,
+  td {
+    padding: var(--space-8) var(--space-10);
+  }
+  th:first-child,
+  td:first-child {
+    padding-left: var(--space-16);
+  }
+  th:last-child,
+  td:last-child {
+    padding-right: var(--space-16);
+  }
+  th {
+    padding-block: var(--space-4) var(--space-6);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+  td {
+    border-top: 1px solid var(--border-subtle);
+  }
+  tbody tr {
+    transition: background-color var(--dur-1);
+  }
+  tbody tr:hover {
+    background: var(--bg-hover);
+  }
   .cell-meter {
+    --meter-color: var(--accent);
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     min-width: 112px;
-    --meter-color: var(--accent, #2563eb);
   }
   .cell-meter[data-tone="info"] {
-    --meter-color: var(--status-info, #2563eb);
+    --meter-color: var(--ws-2);
   }
   .cell-meter[data-tone="positive"] {
-    --meter-color: var(--status-ok, #16a34a);
+    --meter-color: var(--status-ok);
   }
   .cell-meter[data-tone="warning"] {
-    --meter-color: var(--status-warn, #d97706);
+    --meter-color: var(--status-warn);
   }
   .cell-meter[data-tone="danger"] {
-    --meter-color: var(--status-err, #dc2626);
+    --meter-color: var(--status-danger);
   }
   .cell-meter-track {
     flex: 1 1 64px;
     min-width: 56px;
     max-width: 96px;
     height: 6px;
-    border-radius: 9999px;
-    background: var(--hairline, rgba(128, 128, 128, 0.22));
+    border-radius: var(--radius-full);
+    background: var(--border-default);
     overflow: hidden;
   }
   .cell-meter-fill {
     display: block;
     height: 100%;
-    border-radius: 9999px;
+    border-radius: inherit;
     background: var(--meter-color);
   }
   .cell-meter-label {
-    font-variant-numeric: tabular-nums;
-    font-size: 0.8125rem;
-    text-align: right;
     min-width: 2.75rem;
-    color: var(--fg, inherit);
+    text-align: right;
+    color: var(--text-primary);
   }
   .cell-pill {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.125rem 0.5rem;
-    border-radius: 9999px;
-    font-size: 0.75rem;
-    font-weight: 500;
-    line-height: 1.25rem;
+    --pill-color: var(--text-secondary);
+    display: inline-block;
+    padding: var(--space-2) var(--space-8);
+    border-radius: var(--radius-full);
+    background: color-mix(in srgb, var(--pill-color) 12%, transparent);
+    color: var(--pill-color);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    line-height: 16px;
     white-space: nowrap;
-    background: color-mix(
-      in srgb,
-      var(--pill-color, var(--fg-muted, #6b7280)) 14%,
-      transparent
-    );
-    color: var(--pill-color, var(--fg, inherit));
   }
   .cell-pill[data-tone="info"] {
-    --pill-color: var(--status-info, #2563eb);
+    --pill-color: var(--ws-2);
   }
   .cell-pill[data-tone="positive"] {
-    --pill-color: var(--status-ok, #16a34a);
+    --pill-color: var(--status-ok);
   }
   .cell-pill[data-tone="warning"] {
-    --pill-color: var(--status-warn, #d97706);
+    --pill-color: var(--status-warn);
   }
   .cell-pill[data-tone="danger"] {
-    --pill-color: var(--status-err, #dc2626);
+    --pill-color: var(--status-danger);
   }
 </style>
