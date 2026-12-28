@@ -740,6 +740,29 @@ describe("real SVG rendering", () => {
       instance.dispose();
     }
 
+    // Horizontal scalar line (value xAxis + category yAxis) normalizes and splits
+    const horiz = {
+      option: {
+        xAxis: { type: "value" },
+        yAxis: { type: "category", data: ["A", "B", "C"] },
+        series: [
+          { type: "line", name: "Horizontal", dashedAfter: 10, data: [5, 10, 15] },
+        ],
+      },
+    };
+    expect(validateReportChart(horiz)).toEqual([]);
+    const horizOpt = buildReportChartOption(horiz);
+    expect(horizOpt.series).toHaveLength(2);
+    expect(horizOpt.series[0].data).toEqual([
+      [5, "A"],
+      [10, "B"],
+    ]);
+    expect(horizOpt.series[1].data).toEqual([
+      [10, "B"],
+      [15, "C"],
+    ]);
+    expect(horizOpt.series[1].lineStyle.type).toBe("dashed");
+
     // Invalid cases: category xAxis, non-line series, invalid epoch
     const onCategory = chart("line");
     onCategory.option.series[0].dashedAfter = 1;

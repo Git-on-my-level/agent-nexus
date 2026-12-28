@@ -53,7 +53,7 @@
     const model = reportTooltipModel({
       points,
       hoveredSeriesIndex,
-      previous: previousPointValues(option?.series, points[0]?.dataIndex),
+      previous: previousPointValues(option?.series, points),
     });
     return buildTooltipElement(model, appearance);
   }

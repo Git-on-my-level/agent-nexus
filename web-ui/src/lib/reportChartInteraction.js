@@ -232,15 +232,39 @@ export function reportTooltipModel({
  * reads the point before the hovered one in the same series. A chart whose x
  * axis is unordered gets no delta rather than an invented baseline.
  *
- * @param {Array<object>} series validated chart series
- * @param {number} dataIndex the hovered point
+ * Accepts either a single shared `dataIndex` or the array of tooltip points so
+ * mixed split/unsplit series resolve against each point's own `dataIndex`.
+ *
+ * @param {Array<object>} series validated or rendered chart series
+ * @param {number | Array<{ seriesIndex?: number, dataIndex?: number }>} dataIndexOrPoints
  */
-export function previousPointValues(series, dataIndex) {
-  const index = Number(dataIndex);
-  if (!Array.isArray(series) || !Number.isInteger(index) || index <= 0) {
+export function previousPointValues(series, dataIndexOrPoints) {
+  if (!Array.isArray(series)) return {};
+  const previous = {};
+  if (Array.isArray(dataIndexOrPoints)) {
+    for (const pt of dataIndexOrPoints) {
+      const seriesIndex = Number(pt?.seriesIndex);
+      const index = Number(pt?.dataIndex);
+      if (
+        !Number.isInteger(seriesIndex) ||
+        seriesIndex < 0 ||
+        !Number.isInteger(index) ||
+        index <= 0
+      ) {
+        continue;
+      }
+      const data = Array.isArray(series[seriesIndex]?.data)
+        ? series[seriesIndex].data
+        : [];
+      const value = pointValue(data[index - 1]);
+      if (isNumber(value)) previous[seriesIndex] = value;
+    }
+    return previous;
+  }
+  const index = Number(dataIndexOrPoints);
+  if (!Number.isInteger(index) || index <= 0) {
     return {};
   }
-  const previous = {};
   series.forEach((entry, seriesIndex) => {
     const data = Array.isArray(entry?.data) ? entry.data : [];
     const value = pointValue(data[index - 1]);

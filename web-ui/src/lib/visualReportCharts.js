@@ -826,15 +826,24 @@ export function buildReportChartOption(data, appearance = {}) {
             const cutoff = series.dashedAfter;
             const xIdx = series.xAxisIndex ?? 0;
             const xAxis = axes(input.xAxis)[xIdx];
+            const yAxis = axes(input.yAxis)[series.yAxisIndex ?? 0];
+            const yCategories =
+              yAxis?.type === "category" && Array.isArray(yAxis.data)
+                ? yAxis.data.map(String)
+                : null;
             const observed = [];
             const projectedTail = [];
             let maxX = -Infinity;
-            for (const pt of base.data) {
-              if (!Array.isArray(pt) || typeof pt[0] !== "number") continue;
+            base.data.forEach((rawPt, idx) => {
+              const pt =
+                !Array.isArray(rawPt) && yCategories && idx < yCategories.length
+                  ? [rawPt, yCategories[idx]]
+                  : rawPt;
+              if (!Array.isArray(pt) || typeof pt[0] !== "number") return;
               if (pt[0] > maxX) maxX = pt[0];
               if (pt[0] <= cutoff) observed.push(pt);
               else projectedTail.push(pt);
-            }
+            });
             const futureEnd =
               typeof xAxis?.max === "number" && xAxis.max > cutoff
                 ? xAxis.max

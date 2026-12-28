@@ -302,4 +302,18 @@ describe("previousPointValues", () => {
     expect(previousPointValues(undefined, 2)).toEqual({});
     expect(previousPointValues(series, Number.NaN)).toEqual({});
   });
+
+  it("uses each tooltip point's own dataIndex for mixed split and unsplit series", () => {
+    const rendered = [
+      { type: "line", name: "Proj", data: [[1, 10], [2, 20]] },
+      { type: "line", name: "Proj", data: [[2, 20], [3, 35]] },
+      { type: "line", name: "Full", data: [[1, 5], [2, 15], [3, 25]] },
+    ];
+    expect(
+      previousPointValues(rendered, [
+        { seriesIndex: 1, dataIndex: 1 },
+        { seriesIndex: 2, dataIndex: 2 },
+      ]),
+    ).toEqual({ 1: 20, 2: 15 });
+  });
 });
