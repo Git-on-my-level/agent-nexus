@@ -562,14 +562,57 @@ function validateReport(report) {
             );
             if (cells.length !== columns.length)
               add(`${rowPath}.cells`, "must match the column count");
-            cells.forEach((cell, cellIndex) =>
-              string(
-                cell,
-                `${rowPath}.cells[${cellIndex}]`,
-                VISUAL_REPORT_LIMITS.cell,
-                true,
-              ),
-            );
+            cells.forEach((cell, cellIndex) => {
+              const cellPath = `${rowPath}.cells[${cellIndex}]`;
+              if (typeof cell === "string") {
+                string(cell, cellPath, VISUAL_REPORT_LIMITS.cell, true);
+                return;
+              }
+              if (!isRecord(cell)) {
+                add(
+                  cellPath,
+                  "must be a string, a {meter, label?, tone?} object, or a {pill, tone?} object",
+                );
+                return;
+              }
+              const hasMeter = Object.hasOwn(cell, "meter");
+              const hasPill = Object.hasOwn(cell, "pill");
+              const cellTones = [
+                "neutral",
+                "info",
+                "positive",
+                "warning",
+                "danger",
+              ];
+              if (hasMeter && !hasPill) {
+                if (!record(cell, cellPath, ["meter"], ["label", "tone"]))
+                  return;
+                if (
+                  typeof cell.meter !== "number" ||
+                  !Number.isFinite(cell.meter) ||
+                  cell.meter < 0 ||
+                  cell.meter > 1
+                )
+                  add(
+                    `${cellPath}.meter`,
+                    "must be a finite number between 0 and 1",
+                  );
+                if (cell.label !== undefined)
+                  string(cell.label, `${cellPath}.label`, 80, true);
+                if (cell.tone !== undefined)
+                  enumeration(cell.tone, `${cellPath}.tone`, cellTones);
+              } else if (hasPill && !hasMeter) {
+                if (!record(cell, cellPath, ["pill"], ["tone"])) return;
+                string(cell.pill, `${cellPath}.pill`, 80, false);
+                if (cell.tone !== undefined)
+                  enumeration(cell.tone, `${cellPath}.tone`, cellTones);
+              } else {
+                add(
+                  cellPath,
+                  "must be a string, a {meter, label?, tone?} object, or a {pill, tone?} object",
+                );
+              }
+            });
             references(row.source_ids, `${rowPath}.source_ids`, panelSources);
           },
         );

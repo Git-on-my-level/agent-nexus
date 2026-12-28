@@ -120,6 +120,83 @@ func (v *validator) layout(raw any, panelIDs map[string]bool) {
 				text(item["label"], p+".label", 200)
 				children(item["children"], p+".children", depth+1)
 			}
+		case "fold":
+			m, ok := object(node, path, layoutNodeShapes["fold"], v.add)
+			if !ok {
+				return
+			}
+			text(m["label"], path+".label", 200)
+			if x, ok := m["description"]; ok {
+				text(x, path+".description", 200)
+			}
+			if x, ok := m["badge"]; ok {
+				text(x, path+".badge", 80)
+			}
+			if x, ok := m["tone"]; ok {
+				v.enum(x, path+".tone", layoutNodeShapes["fold"].values("tone")...)
+			}
+			if x, ok := m["open"]; ok {
+				if _, good := x.(bool); !good {
+					v.add(path, "open must be a boolean")
+				}
+			}
+			children(m["children"], path+".children", depth+1)
+		case "switch":
+			m, ok := object(node, path, layoutNodeShapes["switch"], v.add)
+			if !ok {
+				return
+			}
+			id, _ := m["id"].(string)
+			if !identifierPattern.MatchString(id) || usedTabs[id] {
+				v.add(path, "switch groups need unique identifiers")
+			}
+			usedTabs[id] = true
+			if x, ok := m["label"]; ok {
+				text(x, path+".label", 200)
+			}
+			sharedChildren, hasShared := m["children"]
+			items, ok := m["items"].([]any)
+			if !ok || len(items) == 0 || len(items) > 8 {
+				v.add(path, "switch requires 1–8 items")
+				return
+			}
+			itemIDs := map[string]bool{}
+			for i, raw := range items {
+				p := fmt.Sprintf("%s.items[%d]", path, i)
+				item, ok := object(raw, p, layoutSwitchItem, v.add)
+				if !ok {
+					continue
+				}
+				iid, _ := item["id"].(string)
+				if !identifierPattern.MatchString(iid) || itemIDs[iid] {
+					v.add(p, "switch items need unique identifiers")
+				}
+				itemIDs[iid] = true
+				text(item["label"], p+".label", 200)
+				if sl, exists := item["slice_last"]; exists {
+					n, good := numeric(sl)
+					if !good || n != float64(int(n)) || n < 1 || n > 200 {
+						v.add(p+".slice_last", "must be an integer between 1 and 200")
+					}
+				}
+				itemChildren, hasItemChildren := item["children"]
+				if hasShared && hasItemChildren {
+					v.add(p+".children", "cannot combine per-item children with shared switch children")
+				} else if !hasShared && !hasItemChildren {
+					v.add(p+".children", "requires children when switch has no shared children")
+				} else if hasItemChildren {
+					children(itemChildren, p+".children", depth+1)
+				}
+			}
+			if def, exists := m["default"]; exists {
+				s, ok := def.(string)
+				if !ok || !itemIDs[s] {
+					v.add(path+".default", "must reference an item id in this switch")
+				}
+			}
+			if hasShared {
+				children(sharedChildren, path+".children", depth+1)
+			}
 		default:
 			v.add(path, "unsupported layout type")
 		}

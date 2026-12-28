@@ -52,3 +52,66 @@ export function metricChartData({ points, label, unit, illustrative }) {
     },
   };
 }
+
+/** Client-side trailing category slice for `switch` items with `slice_last`. */
+export function slicePanelData(type, data, sliceLast) {
+  if (!Number.isInteger(sliceLast) || sliceLast <= 0 || !data) return data;
+  if (type === "metric-chart" && Array.isArray(data.points)) {
+    if (data.points.length <= sliceLast) return data;
+    return { ...data, points: data.points.slice(-sliceLast) };
+  }
+  if (type !== "chart" || !data.option || !Array.isArray(data.option.series)) {
+    return data;
+  }
+  const opt = data.option;
+  const axes = [];
+  for (const dim of ["xAxis", "yAxis"]) {
+    const raw = opt[dim];
+    if (!raw) continue;
+    const list = Array.isArray(raw) ? raw : [raw];
+    list.forEach((axis, idx) => {
+      if (axis?.type === "category" && Array.isArray(axis.data)) {
+        axes.push({ dim, idx, isArray: Array.isArray(raw), axis });
+      }
+    });
+  }
+  if (axes.length !== 1) return data;
+  const target = axes[0];
+  const total = target.axis.data.length;
+  if (total <= sliceLast) return data;
+  const slicedLabels = target.axis.data.slice(-sliceLast);
+  const allowed = new Set(slicedLabels);
+  const nextAxis = { ...target.axis, data: slicedLabels };
+  const nextDimValue = target.isArray
+    ? opt[target.dim].map((a, i) => (i === target.idx ? nextAxis : a))
+    : nextAxis;
+  const pairIndex = target.dim === "xAxis" ? 0 : 1;
+  const nextSeries = opt.series.map((s) => {
+    if (
+      !["line", "bar", "scatter"].includes(s?.type) ||
+      !Array.isArray(s.data)
+    ) {
+      return s;
+    }
+    if (s.data.length === total && !Array.isArray(s.data[0])) {
+      return { ...s, data: s.data.slice(-sliceLast) };
+    }
+    if (s.data.length > 0 && Array.isArray(s.data[0])) {
+      return {
+        ...s,
+        data: s.data.filter(
+          (pt) => Array.isArray(pt) && allowed.has(pt[pairIndex]),
+        ),
+      };
+    }
+    return s;
+  });
+  return {
+    ...data,
+    option: {
+      ...opt,
+      [target.dim]: nextDimValue,
+      series: nextSeries,
+    },
+  };
+}

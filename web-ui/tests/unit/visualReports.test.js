@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  validateSnapshotReport,
-} from "../../src/lib/visualReports.js";
+import { slicePanelData } from "../../src/lib/reportSources.js";
+import { validateSnapshotReport } from "../../src/lib/visualReports.js";
 import {
   VISUAL_REPORT_EXAMPLE_OBSERVED_AT,
   visualReportExample,
@@ -53,5 +52,191 @@ describe("snapshot reports", () => {
       data: { collection: "loops" },
     });
     expect(validateSnapshotReport(report).valid).toBe(false);
+  });
+
+  it("validates switch, fold, and meter/pill table cells", () => {
+    const base = {
+      kind: "anx.visual-report",
+      schema_version: 1,
+      title: "Fleet",
+      summary: "Summary",
+      generated_at: "2026-12-28T12:00:00Z",
+      projects: [
+        {
+          id: "fleet",
+          title: "Fleet",
+          summary: "Telemetry",
+          outcome: "Healthy",
+        },
+      ],
+      sources: [],
+      panels: [
+        {
+          id: "cost",
+          project_id: "fleet",
+          type: "metric",
+          title: "Cost",
+          author: "fleetctl",
+          provenance: "reported",
+          observed_at: "2026-12-28T12:00:00Z",
+          freshness: "current",
+          source_ids: [],
+          data: { value: 42, unit: "USD" },
+        },
+        {
+          id: "tokens",
+          project_id: "fleet",
+          type: "metric",
+          title: "Tokens",
+          author: "fleetctl",
+          provenance: "reported",
+          observed_at: "2026-12-28T12:00:00Z",
+          freshness: "current",
+          source_ids: [],
+          data: { value: 1200, unit: "tok" },
+        },
+        {
+          id: "quota",
+          project_id: "fleet",
+          type: "table",
+          title: "Quotas",
+          author: "fleetctl",
+          provenance: "reported",
+          observed_at: "2026-12-28T12:00:00Z",
+          freshness: "current",
+          source_ids: [],
+          data: {
+            columns: ["Account", "5h", "Status"],
+            rows: [
+              {
+                cells: [
+                  "codex",
+                  { meter: 0.9, label: "90%", tone: "danger" },
+                  { pill: "limit first", tone: "danger" },
+                ],
+                source_ids: [],
+              },
+              {
+                cells: ["claude", { meter: 0 }, { pill: "ok" }],
+                source_ids: [],
+              },
+            ],
+          },
+        },
+      ],
+      layout: {
+        type: "stack",
+        children: [
+          {
+            type: "switch",
+            id: "window",
+            label: "Window",
+            default: "14d",
+            items: [
+              { id: "7d", label: "7d", slice_last: 7 },
+              { id: "14d", label: "14d", slice_last: 14 },
+            ],
+            children: [
+              {
+                type: "switch",
+                id: "mode",
+                items: [
+                  {
+                    id: "cost",
+                    label: "Cost",
+                    children: [{ type: "panel", panel_id: "cost" }],
+                  },
+                  {
+                    id: "tokens",
+                    label: "Tokens",
+                    children: [{ type: "panel", panel_id: "tokens" }],
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            type: "fold",
+            label: "Account quota details",
+            description: "1 account near cap",
+            badge: "1 warning",
+            tone: "warning",
+            open: false,
+            children: [{ type: "panel", panel_id: "quota" }],
+          },
+        ],
+      },
+    };
+    expect(validateSnapshotReport(base)).toMatchObject({ valid: true });
+
+    // Reject invalid meter bounds, dual meter+pill, bad fold tone, conflicting switch children
+    const badMeter = structuredClone(base);
+    badMeter.panels[2].data.rows[0].cells[1] = { meter: 1.2 };
+    expect(validateSnapshotReport(badMeter).valid).toBe(false);
+
+    const dualCell = structuredClone(base);
+    dualCell.panels[2].data.rows[0].cells[1] = { meter: 0.5, pill: "both" };
+    expect(validateSnapshotReport(dualCell).valid).toBe(false);
+
+    const badFold = structuredClone(base);
+    badFold.layout.children[1].tone = "neutral";
+    expect(validateSnapshotReport(badFold).valid).toBe(false);
+
+    const badSwitch = structuredClone(base);
+    badSwitch.layout.children[0].items[0].children = [
+      { type: "panel", panel_id: "quota" },
+    ];
+    expect(validateSnapshotReport(badSwitch).valid).toBe(false);
+  });
+
+  it("slices metric-chart and single-category chart series without mutating input", () => {
+    const mc = {
+      label: "Spend",
+      points: [
+        { label: "D1", value: 1 },
+        { label: "D2", value: 2 },
+        { label: "D3", value: 3 },
+      ],
+    };
+    const slicedMc = slicePanelData("metric-chart", mc, 2);
+    expect(slicedMc.points.map((p) => p.label)).toEqual(["D2", "D3"]);
+    expect(mc.points).toHaveLength(3);
+
+    const chart = {
+      option: {
+        xAxis: { type: "category", data: ["D1", "D2", "D3", "D4"] },
+        yAxis: { type: "value" },
+        series: [
+          { type: "line", name: "USD", data: [10, 20, 30, 40] },
+          {
+            type: "scatter",
+            name: "Pairs",
+            data: [
+              ["D1", 1],
+              ["D3", 3],
+              ["D4", 4],
+            ],
+          },
+        ],
+      },
+    };
+    const slicedChart = slicePanelData("chart", chart, 2);
+    expect(slicedChart.option.xAxis.data).toEqual(["D3", "D4"]);
+    expect(slicedChart.option.series[0].data).toEqual([30, 40]);
+    expect(slicedChart.option.series[1].data).toEqual([
+      ["D3", 3],
+      ["D4", 4],
+    ]);
+    expect(chart.option.xAxis.data).toHaveLength(4);
+
+    // Two category axes (heatmap) are left untouched
+    const heatmap = {
+      option: {
+        xAxis: { type: "category", data: ["A", "B", "C"] },
+        yAxis: { type: "category", data: ["X", "Y"] },
+        series: [{ type: "heatmap", data: [[0, 0, 1]] }],
+      },
+    };
+    expect(slicePanelData("chart", heatmap, 2)).toBe(heatmap);
   });
 });

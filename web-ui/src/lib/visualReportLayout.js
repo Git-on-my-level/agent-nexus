@@ -115,6 +115,98 @@ export function validateReportLayout(layout, panelIds) {
         });
         break;
       }
+      case "fold": {
+        record(
+          node,
+          path,
+          ["type", "label", "children"],
+          ["span", "open", "badge", "tone", "description"],
+        );
+        text(node.label, `${path}.label`);
+        if (node.description !== undefined)
+          text(node.description, `${path}.description`, 200);
+        if (node.badge !== undefined) text(node.badge, `${path}.badge`, 80);
+        if (
+          node.tone !== undefined &&
+          !["info", "warning", "danger", "positive"].includes(node.tone)
+        )
+          add(`${path}.tone`, "must be one of info, warning, danger, positive");
+        if (node.open !== undefined && typeof node.open !== "boolean")
+          add(path, "open must be a boolean");
+        children(node.children, `${path}.children`, depth + 1);
+        break;
+      }
+      case "switch": {
+        record(
+          node,
+          path,
+          ["type", "id", "items"],
+          ["span", "label", "default", "children"],
+        );
+        if (
+          typeof node.id !== "string" ||
+          !id.test(node.id) ||
+          tabs.has(node.id)
+        )
+          add(path, "switch groups need unique identifiers");
+        tabs.add(node.id);
+        if (node.label !== undefined) text(node.label, `${path}.label`);
+        const hasShared = node.children !== undefined;
+        if (
+          !Array.isArray(node.items) ||
+          !node.items.length ||
+          node.items.length > 8
+        ) {
+          add(path, "switch requires 1–8 items");
+          break;
+        }
+        const items = new Set();
+        node.items.forEach((item, index) => {
+          const itemPath = `${path}.items[${index}]`;
+          if (
+            !record(item, itemPath, ["id", "label"], ["children", "slice_last"])
+          )
+            return;
+          if (
+            typeof item.id !== "string" ||
+            !id.test(item.id) ||
+            items.has(item.id)
+          )
+            add(itemPath, "switch items need unique identifiers");
+          items.add(item.id);
+          text(item.label, `${itemPath}.label`);
+          if (
+            item.slice_last !== undefined &&
+            (!Number.isInteger(item.slice_last) ||
+              item.slice_last < 1 ||
+              item.slice_last > 200)
+          )
+            add(
+              `${itemPath}.slice_last`,
+              "must be an integer between 1 and 200",
+            );
+          const hasItemChildren = item.children !== undefined;
+          if (hasShared && hasItemChildren)
+            add(
+              `${itemPath}.children`,
+              "cannot combine per-item children with shared switch children",
+            );
+          else if (!hasShared && !hasItemChildren)
+            add(
+              `${itemPath}.children`,
+              "requires children when switch has no shared children",
+            );
+          else if (hasItemChildren)
+            children(item.children, `${itemPath}.children`, depth + 1);
+        });
+        if (
+          node.default !== undefined &&
+          (typeof node.default !== "string" || !items.has(node.default))
+        )
+          add(`${path}.default`, "must reference an item id in this switch");
+        if (hasShared) children(node.children, `${path}.children`, depth + 1);
+        break;
+      }
       default:
         add(path, "unsupported layout type");
     }
