@@ -262,6 +262,22 @@ describe("reportTooltipModel", () => {
     expect(reportTooltipModel({ points: [] })).toBeNull();
     expect(reportTooltipModel()).toBeNull();
   });
+
+  it("deduplicates paired series sharing the same name at a dashedAfter boundary", () => {
+    const model = reportTooltipModel({
+      points: [
+        point(0, "codex (5h)", [1798497600000, 60]),
+        point(1, "codex (5h)", [1798497600000, 60]),
+        point(2, "claude (5h)", [1798497600000, 40]),
+      ],
+      hoveredSeriesIndex: 1,
+    });
+    expect(model.lead.name).toBe("codex (5h)");
+    expect(model.lead.seriesIndex).toBe(1);
+    expect(model.lead.share).toBeCloseTo(60, 5);
+    expect(model.rest.map((r) => r.name)).toEqual(["claude (5h)"]);
+    expect(model.more).toBe(0);
+  });
 });
 
 describe("previousPointValues", () => {
@@ -285,5 +301,19 @@ describe("previousPointValues", () => {
   it("tolerates a missing series list", () => {
     expect(previousPointValues(undefined, 2)).toEqual({});
     expect(previousPointValues(series, Number.NaN)).toEqual({});
+  });
+
+  it("uses each tooltip point's own dataIndex for mixed split and unsplit series", () => {
+    const rendered = [
+      { type: "line", name: "Proj", data: [[1, 10], [2, 20]] },
+      { type: "line", name: "Proj", data: [[2, 20], [3, 35]] },
+      { type: "line", name: "Full", data: [[1, 5], [2, 15], [3, 25]] },
+    ];
+    expect(
+      previousPointValues(rendered, [
+        { seriesIndex: 1, dataIndex: 1 },
+        { seriesIndex: 2, dataIndex: 2 },
+      ]),
+    ).toEqual({ 1: 20, 2: 15 });
   });
 });

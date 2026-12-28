@@ -648,4 +648,132 @@ describe("real SVG rendering", () => {
       instance.dispose();
     }
   });
+
+  it("validates and splits line series with dashedAfter into paired solid/dashed SVG segments", () => {
+    const nowMs = 1798497600000;
+    const data = {
+      option: {
+        xAxis: {
+          type: "time",
+          min: nowMs - 3_600_000,
+          max: nowMs + 7_200_000,
+        },
+        yAxis: { type: "value", min: 0, max: 100 },
+        series: [
+          {
+            type: "line",
+            name: "codex (5h)",
+            dashedAfter: nowMs,
+            markLine: { data: [{ name: "Now", xAxis: nowMs }] },
+            data: [
+              [nowMs - 3_600_000, 20],
+              [nowMs, 60],
+              [nowMs + 3_600_000, 90],
+            ],
+          },
+          {
+            type: "line",
+            name: "claude (5h)",
+            dashedAfter: nowMs,
+            data: [
+              [nowMs - 3_600_000, 10],
+              [nowMs - 1_800_000, 30],
+              [nowMs + 3_600_000, 75],
+            ],
+          },
+          {
+            type: "line",
+            name: "baseline",
+            data: [
+              [nowMs - 3_600_000, 50],
+              [nowMs + 3_600_000, 50],
+            ],
+          },
+        ],
+      },
+    };
+
+    expect(validateReportChart(data)).toEqual([]);
+    const opt = buildReportChartOption(data);
+    expect(opt).not.toBeNull();
+    // 2 split series (4 halves) + 1 unsplit sibling = 5 ECharts series
+    expect(opt.series).toHaveLength(5);
+    expect(opt.series[0].name).toBe("codex (5h)");
+    expect(opt.series[0].lineStyle.type).toBe("solid");
+    expect(opt.series[0].data).toEqual([
+      [nowMs - 3_600_000, 20],
+      [nowMs, 60],
+    ]);
+    expect(opt.series[0].markLine).toBeDefined();
+    expect(opt.series[0].markArea.data).toEqual([
+      [{ xAxis: nowMs }, { xAxis: nowMs + 7_200_000 }],
+    ]);
+    expect(opt.series[1].name).toBe("codex (5h)");
+    expect(opt.series[1].lineStyle.type).toBe("dashed");
+    expect(opt.series[1].showSymbol).toBe(false);
+    expect(opt.series[1].data).toEqual([
+      [nowMs, 60],
+      [nowMs + 3_600_000, 90],
+    ]);
+    expect(opt.series[1].lineStyle.color).toBe(opt.series[0].lineStyle.color);
+    expect(opt.series[1].markLine).toBeUndefined();
+    // Second split series does not duplicate markArea on the same xAxis
+    expect(opt.series[2].markArea).toBeUndefined();
+    expect(opt.series[3].lineStyle.color).toBe(opt.series[2].lineStyle.color);
+    // Unsplit sibling keeps its original logical palette index color
+    expect(opt.series[4].itemStyle.color).toBe(opt.color[2]);
+
+    // Real ECharts SVG render succeeds cleanly with dashed stroke
+    const instance = init(null, null, {
+      renderer: "svg",
+      ssr: true,
+      width: 640,
+      height: 360,
+    });
+    try {
+      instance.setOption(opt);
+      const svg = instance.renderToSVGString();
+      expect(svg).toContain("<svg");
+      expect(svg).toContain("stroke-dasharray");
+      expect(svg).not.toMatch(/NaN|Infinity/);
+    } finally {
+      instance.dispose();
+    }
+
+    // Horizontal scalar line (value xAxis + category yAxis) normalizes and splits
+    const horiz = {
+      option: {
+        xAxis: { type: "value" },
+        yAxis: { type: "category", data: ["A", "B", "C"] },
+        series: [
+          { type: "line", name: "Horizontal", dashedAfter: 10, data: [5, 10, 15] },
+        ],
+      },
+    };
+    expect(validateReportChart(horiz)).toEqual([]);
+    const horizOpt = buildReportChartOption(horiz);
+    expect(horizOpt.series).toHaveLength(2);
+    expect(horizOpt.series[0].data).toEqual([
+      [5, "A"],
+      [10, "B"],
+    ]);
+    expect(horizOpt.series[1].data).toEqual([
+      [10, "B"],
+      [15, "C"],
+    ]);
+    expect(horizOpt.series[1].lineStyle.type).toBe("dashed");
+
+    // Invalid cases: category xAxis, non-line series, invalid epoch
+    const onCategory = chart("line");
+    onCategory.option.series[0].dashedAfter = 1;
+    expectInvalid(onCategory);
+
+    const onBar = structuredClone(data);
+    onBar.option.series[0].type = "bar";
+    expectInvalid(onBar);
+
+    const badEpoch = structuredClone(data);
+    badEpoch.option.series[0].dashedAfter = 9e15;
+    expectInvalid(badEpoch);
+  });
 });

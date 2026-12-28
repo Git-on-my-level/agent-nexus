@@ -320,6 +320,7 @@ export function validateReportChart(data, path = "data") {
           "areaStyle",
           "symbolSize",
           "markLine",
+          "dashedAfter",
         ],
         bar: ["xAxisIndex", "yAxisIndex", "stack", "barWidth", "markLine"],
         scatter: ["xAxisIndex", "yAxisIndex", "symbolSize", "markLine"],
@@ -422,6 +423,15 @@ export function validateReportChart(data, path = "data") {
         });
         if (item.stack !== undefined && categoryCount !== 1)
           add(at, "stacked series require exactly one category axis");
+      }
+      if (item.dashedAfter !== undefined) {
+        const p = `${at}.dashedAfter`;
+        const axis = selected[0];
+        if (axis?.type === "value") numeric(item.dashedAfter, p);
+        else if (axis?.type === "time") {
+          if (!epochMilliseconds(item.dashedAfter))
+            add(p, "time coordinates must be valid epoch milliseconds");
+        } else add(p, "dashedAfter requires a value or time xAxis");
       }
       if (
         item.markLine !== undefined &&
@@ -737,69 +747,171 @@ export function buildReportChartOption(data, appearance = {}) {
       outerBoundsMode: "same",
       outerBoundsContain: "all",
     },
-    series: input.series.map((series) => {
-      const base = { type: series.type, name: series.name, animation: false };
-      if (["line", "bar", "scatter", "heatmap"].includes(series.type)) {
-        Object.assign(
-          base,
-          pick(series, [
-            "xAxisIndex",
-            "yAxisIndex",
-            "stack",
-            "smooth",
-            "step",
-            "symbolSize",
-            "barWidth",
-          ]),
-        );
-        if (series.markLine)
-          base.markLine = {
-            silent: true,
-            symbol: ["none", "none"],
-            lineStyle: { color: theme.muted, type: "dashed", width: 1 },
-            label: {
-              color: theme.muted,
-              fontSize: 10,
-              formatter: "{b}",
-              position: "insideEndTop",
-              backgroundColor: theme.panel,
-              padding: [2, 4],
-              borderRadius: 3,
-            },
-            data: series.markLine.data.map((line) =>
-              pick(line, ["name", "xAxis", "yAxis"]),
-            ),
-          };
-        if (input.series.length > 1) base.emphasis = { focus: "series" };
-        base.data = series.data.map((point) => {
-          if (!Array.isArray(point)) return point;
-          if (series.type === "heatmap") return [...point];
-          const selected = [
-            axes(input.xAxis)[series.xAxisIndex ?? 0],
-            axes(input.yAxis)[series.yAxisIndex ?? 0],
-          ];
-          return point.map((value, index) =>
-            selected[index]?.type === "category" && value !== null
-              ? String(value)
-              : value,
+    series: (() => {
+      const hasSplit = input.series.some(
+        (series) =>
+          series.type === "line" && series.dashedAfter !== undefined,
+      );
+      const markedFutureAxes = new Set();
+      return input.series.flatMap((series, seriesIdx) => {
+        const seriesColor = colors[seriesIdx % colors.length];
+        const base = { type: series.type, name: series.name, animation: false };
+        if (["line", "bar", "scatter", "heatmap"].includes(series.type)) {
+          Object.assign(
+            base,
+            pick(series, [
+              "xAxisIndex",
+              "yAxisIndex",
+              "stack",
+              "smooth",
+              "step",
+              "symbolSize",
+              "barWidth",
+            ]),
           );
-        });
-        if (series.type === "line") {
-          base.connectNulls = false;
-          base.showSymbol = series.data.length <= 60;
-          base.symbol = "circle";
-          base.lineStyle = { width: 2.5 };
-          if (series.areaStyle) base.areaStyle = { opacity: 0.17 };
-        }
-        if (series.type === "bar") {
-          base.barMaxWidth = 44;
-          if (!series.stack)
-            base.itemStyle = {
-              borderRadius: horizontal ? [0, 3, 3, 0] : [3, 3, 0, 0],
+          if (series.markLine)
+            base.markLine = {
+              silent: true,
+              symbol: ["none", "none"],
+              lineStyle: { color: theme.muted, type: "dashed", width: 1 },
+              label: {
+                color: theme.muted,
+                fontSize: 10,
+                formatter: "{b}",
+                position: "insideEndTop",
+                backgroundColor: theme.panel,
+                padding: [2, 4],
+                borderRadius: 3,
+              },
+              data: series.markLine.data.map((line) =>
+                pick(line, ["name", "xAxis", "yAxis"]),
+              ),
             };
-        }
-        if (series.type === "scatter") base.symbolSize = series.symbolSize ?? 9;
-        if (series.type === "heatmap") {
+          if (input.series.length > 1) base.emphasis = { focus: "series" };
+          base.data = series.data.map((point) => {
+            if (!Array.isArray(point)) return point;
+            if (series.type === "heatmap") return [...point];
+            const selected = [
+              axes(input.xAxis)[series.xAxisIndex ?? 0],
+              axes(input.yAxis)[series.yAxisIndex ?? 0],
+            ];
+            return point.map((value, index) =>
+              selected[index]?.type === "category" && value !== null
+                ? String(value)
+                : value,
+            );
+          });
+          if (series.type === "line") {
+            base.connectNulls = false;
+            base.showSymbol = series.data.length <= 60;
+            base.symbol = "circle";
+            base.lineStyle = { width: 2.5 };
+            if (series.areaStyle) base.areaStyle = { opacity: 0.17 };
+          }
+          if (series.type === "bar") {
+            base.barMaxWidth = 44;
+            if (!series.stack)
+              base.itemStyle = {
+                borderRadius: horizontal ? [0, 3, 3, 0] : [3, 3, 0, 0],
+              };
+          }
+          if (series.type === "scatter")
+            base.symbolSize = series.symbolSize ?? 9;
+          if (hasSplit && series.type !== "heatmap") {
+            base.itemStyle = { ...(base.itemStyle ?? {}), color: seriesColor };
+            if (series.type === "line")
+              base.lineStyle = { ...base.lineStyle, color: seriesColor };
+          }
+          if (series.type === "line" && series.dashedAfter !== undefined) {
+            const cutoff = series.dashedAfter;
+            const xIdx = series.xAxisIndex ?? 0;
+            const xAxis = axes(input.xAxis)[xIdx];
+            const yAxis = axes(input.yAxis)[series.yAxisIndex ?? 0];
+            const yCategories =
+              yAxis?.type === "category" && Array.isArray(yAxis.data)
+                ? yAxis.data.map(String)
+                : null;
+            const observed = [];
+            const projectedTail = [];
+            let maxX = -Infinity;
+            base.data.forEach((rawPt, idx) => {
+              const pt =
+                !Array.isArray(rawPt) && yCategories && idx < yCategories.length
+                  ? [rawPt, yCategories[idx]]
+                  : rawPt;
+              if (!Array.isArray(pt) || typeof pt[0] !== "number") return;
+              if (pt[0] > maxX) maxX = pt[0];
+              if (pt[0] <= cutoff) observed.push(pt);
+              else projectedTail.push(pt);
+            });
+            const futureEnd =
+              typeof xAxis?.max === "number" && xAxis.max > cutoff
+                ? xAxis.max
+                : maxX > cutoff
+                  ? maxX
+                  : null;
+            if (futureEnd !== null && !markedFutureAxes.has(xIdx)) {
+              markedFutureAxes.add(xIdx);
+              base.markArea = {
+                silent: true,
+                itemStyle: { color: theme.muted, opacity: 0.05 },
+                data: [[{ xAxis: cutoff }, { xAxis: futureEnd }]],
+              };
+            }
+            if (projectedTail.length > 0 && observed.length > 0) {
+              const lastObs = observed.at(-1);
+              const projected =
+                lastObs && lastObs[1] !== null && lastObs[1] !== undefined
+                  ? [lastObs, ...projectedTail]
+                  : projectedTail;
+              base.data = observed;
+              base.lineStyle = {
+                width: 2,
+                type: "solid",
+                color: seriesColor,
+              };
+              const dashed = {
+                type: "line",
+                name: series.name,
+                animation: false,
+                ...pick(series, [
+                  "xAxisIndex",
+                  "yAxisIndex",
+                  "smooth",
+                  "step",
+                  "symbolSize",
+                ]),
+                connectNulls: false,
+                showSymbol: false,
+                symbol: "circle",
+                data: projected,
+                itemStyle: { color: seriesColor },
+                lineStyle: {
+                  width: 1.5,
+                  type: "dashed",
+                  opacity: 0.85,
+                  color: seriesColor,
+                },
+                ...(series.areaStyle ? { areaStyle: { opacity: 0.08 } } : {}),
+                ...(input.series.length > 1
+                  ? { emphasis: { focus: "series" } }
+                  : {}),
+              };
+              return [base, dashed];
+            }
+            if (projectedTail.length > 0 && observed.length === 0) {
+              base.data = projectedTail;
+              base.showSymbol = false;
+              base.lineStyle = {
+                width: 1.5,
+                type: "dashed",
+                opacity: 0.85,
+                color: seriesColor,
+              };
+              if (series.areaStyle) base.areaStyle = { opacity: 0.08 };
+            }
+          }
+          if (series.type === "heatmap") {
           base.data = base.data.filter((point) => point[2] !== null);
           base.itemStyle = {
             borderColor: theme.panel,
@@ -944,8 +1056,9 @@ export function buildReportChartOption(data, appearance = {}) {
           { colorAlpha: [0.45, 0.8], itemStyle: { gapWidth: 2 } },
         ];
       }
-      return base;
-    }),
+      return [base];
+      });
+    })(),
   };
   if (input.series.some((series) => CARTESIAN.includes(series.type))) {
     option.xAxis = axes(input.xAxis).map(chartAxis);

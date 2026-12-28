@@ -296,3 +296,109 @@ func TestTableCellMeterAndPillValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestChartLineDashedAfterValidation(t *testing.T) {
+	nowMs := int64(1798497600000)
+	t.Run("valid on time xAxis", func(t *testing.T) {
+		p := makePanel("limits", "chart", map[string]any{
+			"option": map[string]any{
+				"xAxis": map[string]any{"type": "time", "min": nowMs - 3600_000, "max": nowMs + 3600_000},
+				"yAxis": map[string]any{"type": "value"},
+				"series": []any{
+					map[string]any{
+						"type":        "line",
+						"name":        "codex (5h)",
+						"dashedAfter": nowMs,
+						"data": []any{
+							[]any{nowMs - 1800_000, 35},
+							[]any{nowMs, 60},
+							[]any{nowMs + 1800_000, 90},
+						},
+					},
+				},
+			},
+		})
+		if res := ValidateSnapshot(baseSnapshot([]any{p}, nil)); !res.Valid {
+			t.Fatalf("expected valid time dashedAfter, got: %v", res.Errors)
+		}
+	})
+
+	t.Run("valid on value xAxis", func(t *testing.T) {
+		p := makePanel("proj", "chart", map[string]any{
+			"option": map[string]any{
+				"xAxis": map[string]any{"type": "value"},
+				"yAxis": map[string]any{"type": "value"},
+				"series": []any{
+					map[string]any{
+						"type":        "line",
+						"name":        "pace",
+						"dashedAfter": 10,
+						"data":        []any{[]any{5, 20}, []any{10, 40}, []any{15, 70}},
+					},
+				},
+			},
+		})
+		if res := ValidateSnapshot(baseSnapshot([]any{p}, nil)); !res.Valid {
+			t.Fatalf("expected valid value dashedAfter, got: %v", res.Errors)
+		}
+	})
+
+	bad := []struct {
+		name  string
+		xAxis map[string]any
+		typ   string
+		val   any
+		data  []any
+	}{
+		{
+			name:  "rejected on category xAxis",
+			xAxis: map[string]any{"type": "category", "data": []any{"Mon", "Tue"}},
+			typ:   "line",
+			val:   1,
+			data:  []any{10, 20},
+		},
+		{
+			name:  "rejected on bar series",
+			xAxis: map[string]any{"type": "value"},
+			typ:   "bar",
+			val:   10,
+			data:  []any{[]any{5, 10}, []any{15, 20}},
+		},
+		{
+			name:  "invalid epoch on time xAxis",
+			xAxis: map[string]any{"type": "time"},
+			typ:   "line",
+			val:   9e15,
+			data:  []any{[]any{nowMs, 50}},
+		},
+		{
+			name:  "string value on value xAxis",
+			xAxis: map[string]any{"type": "value"},
+			typ:   "line",
+			val:   "now",
+			data:  []any{[]any{1, 10}},
+		},
+	}
+
+	for _, tc := range bad {
+		t.Run(tc.name, func(t *testing.T) {
+			p := makePanel("bad", "chart", map[string]any{
+				"option": map[string]any{
+					"xAxis": tc.xAxis,
+					"yAxis": map[string]any{"type": "value"},
+					"series": []any{
+						map[string]any{
+							"type":        tc.typ,
+							"name":        "s",
+							"dashedAfter": tc.val,
+							"data":        tc.data,
+						},
+					},
+				},
+			})
+			if res := ValidateSnapshot(baseSnapshot([]any{p}, nil)); res.Valid {
+				t.Fatalf("expected %s to fail validation", tc.name)
+			}
+		})
+	}
+}

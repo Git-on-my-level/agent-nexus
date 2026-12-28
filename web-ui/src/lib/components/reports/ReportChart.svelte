@@ -53,7 +53,7 @@
     const model = reportTooltipModel({
       points,
       hoveredSeriesIndex,
-      previous: previousPointValues(data?.option?.series, points[0]?.dataIndex),
+      previous: previousPointValues(option?.series, points),
     });
     return buildTooltipElement(model, appearance);
   }
@@ -94,7 +94,7 @@
     const targetFor = (item) =>
       item.dataName
         ? { seriesIndex: item.seriesIndex, name: item.dataName }
-        : { seriesIndex: item.seriesIndex };
+        : { seriesName: item.name };
     let active = null;
     for (const item of legend.items) {
       if (key && item.key === key) active = item;
