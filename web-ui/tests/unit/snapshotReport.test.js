@@ -7,6 +7,7 @@ import DataPanel from "../../src/lib/components/reports/DataPanel.svelte";
 import SnapshotReport from "../../src/lib/components/reports/SnapshotReport.svelte";
 
 const setOptionCalls = [];
+const dispatchActionCalls = [];
 vi.mock("../../src/lib/components/reports/reportChartRenderer.js", () => ({
   createReportChart: () => ({
     setOption(option) {
@@ -14,12 +15,15 @@ vi.mock("../../src/lib/components/reports/reportChartRenderer.js", () => ({
     },
     on() {},
     dispose() {},
-    dispatchAction() {},
+    dispatchAction(action) {
+      dispatchActionCalls.push(action);
+    },
   }),
 }));
 
 afterEach(() => {
   setOptionCalls.length = 0;
+  dispatchActionCalls.length = 0;
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -296,4 +300,67 @@ it("renders interactive switch branches, slice_last windowing, and collapsed fol
   expect(view.getByText("limit first").getAttribute("data-tone")).toBe("danger");
 
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it("highlights any hovered or clicked legend series after downplaying others", async () => {
+  const report = {
+    title: "Usage limits",
+    sources: [],
+    panels: [
+      panel(
+        "chart",
+        {
+          option: {
+            xAxis: { type: "category", data: ["Mon", "Tue", "Wed"] },
+            yAxis: { type: "value" },
+            series: [
+              { type: "line", name: "codex (5h)", data: [20, 40, 60] },
+              { type: "line", name: "claude (5h)", data: [10, 30, 50] },
+              { type: "line", name: "antigravity (weekly)", data: [5, 15, 25] },
+            ],
+          },
+        },
+        { id: "limits", title: "Usage limits" },
+      ),
+    ],
+  };
+
+  const view = render(SnapshotReport, { report });
+  await waitFor(() => expect(setOptionCalls.length).toBeGreaterThan(0));
+
+  const first = view.getByRole("button", { name: "codex (5h)" });
+  const middle = view.getByRole("button", { name: "claude (5h)" });
+
+  // Hovering series 0 must downplay others first and finish with highlight on 0.
+  dispatchActionCalls.length = 0;
+  await fireEvent.mouseEnter(first);
+  await waitFor(() => expect(dispatchActionCalls.length).toBe(3));
+  expect(dispatchActionCalls).toEqual([
+    { type: "downplay", seriesIndex: 1 },
+    { type: "downplay", seriesIndex: 2 },
+    { type: "highlight", seriesIndex: 0 },
+  ]);
+
+  // Clicking series 0 pins it with highlight last; hovering middle switches to 1.
+  dispatchActionCalls.length = 0;
+  await fireEvent.mouseLeave(first);
+  await waitFor(() => expect(dispatchActionCalls.length).toBe(3));
+  expect(dispatchActionCalls.every((a) => a.type === "downplay")).toBe(true);
+
+  dispatchActionCalls.length = 0;
+  await fireEvent.click(first);
+  await waitFor(() => expect(dispatchActionCalls.length).toBe(3));
+  expect(dispatchActionCalls.at(-1)).toEqual({
+    type: "highlight",
+    seriesIndex: 0,
+  });
+
+  dispatchActionCalls.length = 0;
+  await fireEvent.mouseEnter(middle);
+  await waitFor(() => expect(dispatchActionCalls.length).toBe(3));
+  expect(dispatchActionCalls).toEqual([
+    { type: "downplay", seriesIndex: 0 },
+    { type: "downplay", seriesIndex: 2 },
+    { type: "highlight", seriesIndex: 1 },
+  ]);
 });
