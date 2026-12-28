@@ -52,3 +52,79 @@ export function metricChartData({ points, label, unit, illustrative }) {
     },
   };
 }
+
+/** Client-side trailing category slice for `switch` items with `slice_last`. */
+export function slicePanelData(type, data, sliceLast) {
+  if (!Number.isInteger(sliceLast) || sliceLast <= 0 || !data) return data;
+  if (type === "metric-chart" && Array.isArray(data.points)) {
+    if (data.points.length <= sliceLast) return data;
+    return { ...data, points: data.points.slice(-sliceLast) };
+  }
+  if (type !== "chart" || !data.option || !Array.isArray(data.option.series)) {
+    return data;
+  }
+  const opt = data.option;
+  const axes = [];
+  for (const dim of ["xAxis", "yAxis"]) {
+    const raw = opt[dim];
+    if (!raw) continue;
+    const list = Array.isArray(raw) ? raw : [raw];
+    list.forEach((axis, idx) => {
+      if (axis?.type === "category" && Array.isArray(axis.data)) {
+        axes.push({ dim, idx, isArray: Array.isArray(raw), axis });
+      }
+    });
+  }
+  if (axes.length !== 1) return data;
+  const target = axes[0];
+  const origLabels = target.axis.data;
+  const total = origLabels.length;
+  if (total <= sliceLast) return data;
+  const offset = total - sliceLast;
+  const slicedLabels = origLabels.slice(offset);
+  const allowed = new Set(slicedLabels.map(String));
+  const nextAxis = { ...target.axis, data: slicedLabels };
+  const nextDimValue = target.isArray
+    ? opt[target.dim].map((a, i) => (i === target.idx ? nextAxis : a))
+    : nextAxis;
+  const pairIndex = target.dim === "xAxis" ? 0 : 1;
+  const indexKey = `${target.dim}Index`;
+  const emptyTuple =
+    pairIndex === 0 ? [slicedLabels[0], null] : [null, slicedLabels[0]];
+  const nextSeries = opt.series.map((s) => {
+    if (
+      !["line", "bar", "scatter"].includes(s?.type) ||
+      !Array.isArray(s.data) ||
+      (s[indexKey] ?? 0) !== target.idx
+    ) {
+      return s;
+    }
+    const hasTuples = s.data.some(Array.isArray);
+    if (!hasTuples) {
+      const sliced = s.data.slice(offset);
+      return { ...s, data: sliced.length ? sliced : [null] };
+    }
+    const filtered = [];
+    for (let i = 0; i < s.data.length; i++) {
+      const pt = s.data[i];
+      if (Array.isArray(pt)) {
+        if (pt[pairIndex] != null && allowed.has(String(pt[pairIndex]))) {
+          filtered.push(pt);
+        }
+      } else if (i >= offset && i < total) {
+        filtered.push(
+          pairIndex === 0 ? [origLabels[i], pt] : [pt, origLabels[i]],
+        );
+      }
+    }
+    return { ...s, data: filtered.length ? filtered : [emptyTuple] };
+  });
+  return {
+    ...data,
+    option: {
+      ...opt,
+      [target.dim]: nextDimValue,
+      series: nextSeries,
+    },
+  };
+}

@@ -13,7 +13,7 @@ export function layoutPanelIds(node, result = new Set()) {
   if (node.type === "panel") result.add(node.panel_id);
   for (const child of node.children ?? []) layoutPanelIds(child, result);
   for (const item of node.items ?? []) {
-    for (const child of item.children) layoutPanelIds(child, result);
+    for (const child of item.children ?? []) layoutPanelIds(child, result);
   }
   return result;
 }
@@ -26,7 +26,9 @@ export function layoutContainsPanel(node, panelId) {
       layoutContainsPanel(child, panelId),
     ) ||
     (node.items ?? []).some((item) =>
-      item.children.some((child) => layoutContainsPanel(child, panelId)),
+      (item.children ?? []).some((child) =>
+        layoutContainsPanel(child, panelId),
+      ),
     )
   );
 }
@@ -38,14 +40,18 @@ export function layoutHasVisiblePanels(node, panelsById) {
       layoutHasVisiblePanels(child, panelsById),
     ) ||
     (node.items ?? []).some((item) =>
-      item.children.some((child) => layoutHasVisiblePanels(child, panelsById)),
+      (item.children ?? []).some((child) =>
+        layoutHasVisiblePanels(child, panelsById),
+      ),
     )
   );
 }
 
 export function visibleLayoutTabs(node, panelsById) {
   return (node.items ?? []).filter((item) =>
-    item.children.some((child) => layoutHasVisiblePanels(child, panelsById)),
+    (item.children ?? []).some((child) =>
+      layoutHasVisiblePanels(child, panelsById),
+    ),
   );
 }
 
@@ -53,7 +59,9 @@ export function selectedLayoutTab(items, requestedId, evidenceId = "") {
   return (
     items.find((item) => item.id === requestedId) ??
     items.find((item) =>
-      item.children.some((child) => layoutContainsPanel(child, evidenceId)),
+      (item.children ?? []).some((child) =>
+        layoutContainsPanel(child, evidenceId),
+      ),
     ) ??
     items[0] ??
     null

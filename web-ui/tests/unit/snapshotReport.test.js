@@ -1,14 +1,17 @@
 // @vitest-environment jsdom
 import { readFileSync, statSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
-import { cleanup, render } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import DataPanel from "../../src/lib/components/reports/DataPanel.svelte";
 import SnapshotReport from "../../src/lib/components/reports/SnapshotReport.svelte";
 
+const setOptionCalls = [];
 vi.mock("../../src/lib/components/reports/reportChartRenderer.js", () => ({
   createReportChart: () => ({
-    setOption() {},
+    setOption(option) {
+      setOptionCalls.push(option);
+    },
     on() {},
     dispose() {},
     dispatchAction() {},
@@ -16,6 +19,7 @@ vi.mock("../../src/lib/components/reports/reportChartRenderer.js", () => ({
 }));
 
 afterEach(() => {
+  setOptionCalls.length = 0;
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -180,4 +184,116 @@ it("keeps the empty state without a fallback", () => {
   const view = render(DataPanel, { panel: panel("table", {}) });
   expect(view.getByText("No data available")).toBeTruthy();
   expect(view.queryByText(/Fallback snapshot/)).toBeNull();
+});
+
+it("renders interactive switch branches, slice_last windowing, and collapsed fold", async () => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  const report = {
+    title: "Fleet Spend",
+    layout: {
+      type: "stack",
+      children: [
+        {
+          type: "switch",
+          id: "window",
+          label: "Window",
+          default: "30d",
+          items: [
+            { id: "2d", label: "2d", slice_last: 2 },
+            { id: "30d", label: "30d", slice_last: 30 },
+          ],
+          children: [
+            {
+              type: "switch",
+              id: "metric",
+              label: "View",
+              default: "cost",
+              items: [
+                {
+                  id: "cost",
+                  label: "Cost ($)",
+                  children: [{ type: "panel", panel_id: "cost-chart" }],
+                },
+                {
+                  id: "tokens",
+                  label: "Tokens",
+                  children: [{ type: "panel", panel_id: "tokens-metric" }],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "fold",
+          label: "Raw accounts & caps",
+          description: "2 warnings",
+          badge: "2 flags",
+          tone: "warning",
+          open: false,
+          children: [{ type: "panel", panel_id: "accounts" }],
+        },
+      ],
+    },
+    sources: [],
+    panels: [
+      panel("chart", {
+        option: {
+          xAxis: { type: "category", data: ["D1", "D2", "D3", "D4"] },
+          yAxis: { type: "value" },
+          series: [{ type: "line", name: "USD", data: [1, 2, 3, 4] }],
+        },
+      }, { id: "cost-chart", title: "Daily Cost" }),
+      panel("metric", { value: 9876, unit: "tok" }, { id: "tokens-metric", title: "Total Tokens" }),
+      panel(
+        "table",
+        {
+          columns: ["Account", "5h", "Status"],
+          rows: [
+            {
+              cells: [
+                "codex-main",
+                { meter: 0.9, label: "90%", tone: "danger" },
+                { pill: "limit first", tone: "danger" },
+              ],
+            },
+          ],
+        },
+        { id: "accounts", title: "Accounts" },
+      ),
+    ],
+  };
+
+  const view = render(SnapshotReport, { report });
+
+  const xCategories = (opt) =>
+    (Array.isArray(opt.xAxis) ? opt.xAxis[0] : opt.xAxis)?.data;
+
+  // Initially shows cost-chart with all 4 categories and fold collapsed
+  await waitFor(() => expect(setOptionCalls.length).toBeGreaterThan(0));
+  expect(xCategories(setOptionCalls.at(-1))).toEqual(["D1", "D2", "D3", "D4"]);
+  expect(view.queryByText("9876 tok")).toBeNull();
+  const foldEl = view.container.querySelector("[data-report-fold]");
+  expect(foldEl.open).toBe(false);
+  expect(view.getByText("2 flags").getAttribute("data-tone")).toBe("warning");
+
+  // Clicking 2d slices the shared chart to the trailing 2 categories
+  await fireEvent.click(view.getByRole("tab", { name: "2d" }));
+  await waitFor(() =>
+    expect(xCategories(setOptionCalls.at(-1))).toEqual(["D3", "D4"]),
+  );
+  expect(setOptionCalls.at(-1).series[0].data).toEqual([3, 4]);
+
+  // Clicking Tokens switches the inner branch to tokens-metric
+  await fireEvent.click(view.getByRole("tab", { name: "Tokens" }));
+  expect(view.getByText("9876 tok")).toBeTruthy();
+  expect(view.queryByText("Daily Cost")).toBeNull();
+
+  // Meter and pill cells render inside the table
+  const meter = view.getByRole("progressbar", { name: "90%" });
+  expect(meter.getAttribute("aria-valuenow")).toBe("90");
+  expect(meter.getAttribute("data-tone")).toBe("danger");
+  expect(view.getByText("limit first").getAttribute("data-tone")).toBe("danger");
+
+  expect(fetch).not.toHaveBeenCalled();
 });

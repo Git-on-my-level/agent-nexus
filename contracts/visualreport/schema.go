@@ -65,7 +65,9 @@ var (
 	comparisonItem  = Shape{Required: []string{"title", "summary", "verdict", "attributes"}, Enums: map[string][]string{"verdict": {"recommended", "neutral", "caution"}}, Notes: map[string]string{"attributes": "1–10 items"}}
 	comparisonAttr  = Shape{Required: []string{"label", "value"}}
 	tableData       = Shape{Required: []string{"columns", "rows"}, Notes: map[string]string{"columns": "1–12 strings", "rows": "0–200 rows"}}
-	tableRow        = Shape{Required: []string{"cells", "source_ids"}, Notes: map[string]string{"cells": "one string per column", "source_ids": "a subset of the panel's source_ids"}}
+	tableRow        = Shape{Required: []string{"cells", "source_ids"}, Notes: map[string]string{"cells": "one string, {meter, label?, tone?} or {pill, tone?} per column", "source_ids": "a subset of the panel's source_ids"}}
+	tableCellMeter  = Shape{Required: []string{"meter"}, Optional: []string{"label", "tone"}, Enums: map[string][]string{"tone": {"neutral", "info", "positive", "warning", "danger"}}, Notes: map[string]string{"meter": "finite number in 0..1", "label": "optional text, at most 80 characters"}}
+	tableCellPill   = Shape{Required: []string{"pill"}, Optional: []string{"tone"}, Enums: map[string][]string{"tone": {"neutral", "info", "positive", "warning", "danger"}}, Notes: map[string]string{"pill": "nonempty text, at most 80 characters"}}
 	milestoneData   = Shape{Required: []string{"items"}, Notes: map[string]string{"items": "0–100 items"}}
 	milestoneItem   = Shape{Required: []string{"label", "date", "status", "detail", "source_ids"}, Enums: map[string][]string{"status": {"complete", "pending", "unknown"}}, Notes: map[string]string{"date": "timestamp or null", "source_ids": "a subset of the panel's source_ids"}}
 	dependencyData  = Shape{Required: []string{"nodes", "edges"}, Notes: map[string]string{"nodes": "0–40 nodes", "edges": "0–80 edges"}}
@@ -137,7 +139,7 @@ func chartSeriesShape(typ string) Shape {
 
 // Layout nodes, in the order the schema lists them.
 var (
-	layoutNodeTypes  = []string{"panel", "stack", "grid", "section", "tabs", "disclosure"}
+	layoutNodeTypes  = []string{"panel", "stack", "grid", "section", "tabs", "disclosure", "switch", "fold"}
 	layoutNodeShapes = map[string]Shape{
 		"panel":      {Required: []string{"type", "panel_id"}, Optional: []string{"span"}},
 		"stack":      {Required: []string{"type", "children"}, Optional: []string{"span"}},
@@ -145,8 +147,11 @@ var (
 		"section":    {Required: []string{"type", "title", "children"}, Optional: []string{"span", "description"}},
 		"tabs":       {Required: []string{"type", "id", "items"}, Optional: []string{"span"}, Notes: map[string]string{"items": "1–8 tab items"}},
 		"disclosure": {Required: []string{"type", "title", "children"}, Optional: []string{"span", "open"}},
+		"switch":     {Required: []string{"type", "id", "items"}, Optional: []string{"span", "label", "default", "children"}, Notes: map[string]string{"items": "1–8 switch options", "default": "id of initially active item", "children": "shared subtree when items use slice_last instead of per-item children"}},
+		"fold":       {Required: []string{"type", "label", "children"}, Optional: []string{"span", "open", "badge", "tone", "description"}, Enums: map[string][]string{"tone": {"info", "warning", "danger", "positive"}}, Notes: map[string]string{"open": "boolean, defaults to false", "badge": "optional short header badge, at most 80 characters", "description": "optional short subtitle, at most 200 characters"}},
 	}
-	layoutTabItem = Shape{Required: []string{"id", "label", "children"}}
+	layoutTabItem    = Shape{Required: []string{"id", "label", "children"}}
+	layoutSwitchItem = Shape{Required: []string{"id", "label"}, Optional: []string{"children", "slice_last"}, Notes: map[string]string{"slice_last": "integer 1–200; client-side trailing category slice for chart and metric-chart panels"}}
 )
 
 // Live query fields per live panel type, with what each field holds.
@@ -220,7 +225,7 @@ func DocumentShapes() map[string]Shape {
 		"report": reportShape, "projects[]": projectShape, "sources[]": sourceShape,
 		"panels[]": withEnum(panelShape, "type", panelTypes), "panels[].source": {Optional: []string{"ctx", "series", "labels", "range", "agg"}, Enums: seriesSourceShape.Enums, Notes: seriesSourceShape.Notes},
 		"panels[].source.ctx": ctxShape, "panels[].fallback": fallbackShape,
-		"layout tabs.items[]": layoutTabItem,
+		"layout tabs.items[]": layoutTabItem, "layout switch.items[]": layoutSwitchItem,
 	}
 	for _, typ := range layoutNodeTypes {
 		shapes["layout "+typ] = layoutNodeShapes[typ]
@@ -276,7 +281,7 @@ func panelDataShapes(typ string) map[string]Shape {
 	case "comparison":
 		return map[string]Shape{"data": comparisonData, "data.items[]": comparisonItem, "data.items[].attributes[]": comparisonAttr}
 	case "evidence-table", "table":
-		return map[string]Shape{"data": tableData, "data.rows[]": tableRow}
+		return map[string]Shape{"data": tableData, "data.rows[]": tableRow, "data.rows[].cells[meter]": tableCellMeter, "data.rows[].cells[pill]": tableCellPill}
 	case "milestone-timeline":
 		return map[string]Shape{"data": milestoneData, "data.items[]": milestoneItem}
 	case "dependency-diagram":

@@ -631,7 +631,7 @@ func (v *validator) panelData(panel map[string]any, path string, panelSources ma
 				v.add(p+".cells", "must match the column count")
 			}
 			for j, x := range cells {
-				v.text(x, fmt.Sprintf("%s.cells[%d]", p, j), 2000, true)
+				v.tableCell(x, fmt.Sprintf("%s.cells[%d]", p, j))
 			}
 			reference(row["source_ids"], p+".source_ids", panelSources)
 		}
@@ -736,6 +736,47 @@ func (v *validator) dependency(raw any, path string) {
 			seen[key] = true
 		}
 		v.text(e["label"], p+".label", 200, true)
+	}
+}
+
+func (v *validator) tableCell(raw any, path string) {
+	if _, isStr := raw.(string); isStr {
+		v.text(raw, path, 2000, true)
+		return
+	}
+	m, ok := raw.(map[string]any)
+	if !ok {
+		v.add(path, "must be a string, a {meter, label?, tone?} object, or a {pill, tone?} object")
+		return
+	}
+	_, hasMeter := m["meter"]
+	_, hasPill := m["pill"]
+	switch {
+	case hasMeter && !hasPill:
+		cell, ok := object(m, path, tableCellMeter, v.add)
+		if !ok {
+			return
+		}
+		if n, good := numeric(cell["meter"]); !good || n < 0 || n > 1 {
+			v.add(path+".meter", "must be a finite number between 0 and 1")
+		}
+		if x, exists := cell["label"]; exists {
+			v.text(x, path+".label", 80, true)
+		}
+		if x, exists := cell["tone"]; exists {
+			v.enum(x, path+".tone", tableCellMeter.values("tone")...)
+		}
+	case hasPill && !hasMeter:
+		cell, ok := object(m, path, tableCellPill, v.add)
+		if !ok {
+			return
+		}
+		v.text(cell["pill"], path+".pill", 80, false)
+		if x, exists := cell["tone"]; exists {
+			v.enum(x, path+".tone", tableCellPill.values("tone")...)
+		}
+	default:
+		v.add(path, "must be a string, a {meter, label?, tone?} object, or a {pill, tone?} object")
 	}
 }
 
