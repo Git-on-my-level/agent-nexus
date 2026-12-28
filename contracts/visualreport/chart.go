@@ -379,6 +379,19 @@ func (v *validator) chartCartesian(item map[string]any, path, typ string, points
 	if _, ok := item["stack"]; ok && categoryCount != 1 {
 		v.add(path, "stacked series require exactly one category axis")
 	}
+	if raw, ok := item["dashedAfter"]; ok {
+		p := path + ".dashedAfter"
+		axisType, _ := selected[0]["type"].(string)
+		if axisType == "value" {
+			v.chartNum(raw, p, -1e12, 1e12)
+		} else if axisType == "time" {
+			if !chartEpoch(raw) {
+				v.add(p, "time coordinates must be valid epoch milliseconds")
+			}
+		} else {
+			v.add(p, "dashedAfter requires a value or time xAxis")
+		}
+	}
 	if raw, ok := item["markLine"]; ok {
 		m, good := object(raw, path+".markLine", chartMarkLine, v.add)
 		if good {

@@ -336,9 +336,9 @@ it("highlights any hovered or clicked legend series after downplaying others", a
   await fireEvent.mouseEnter(first);
   await waitFor(() => expect(dispatchActionCalls.length).toBe(3));
   expect(dispatchActionCalls).toEqual([
-    { type: "downplay", seriesIndex: 1 },
-    { type: "downplay", seriesIndex: 2 },
-    { type: "highlight", seriesIndex: 0 },
+    { type: "downplay", seriesName: "claude (5h)" },
+    { type: "downplay", seriesName: "antigravity (weekly)" },
+    { type: "highlight", seriesName: "codex (5h)" },
   ]);
 
   // Clicking series 0 pins it with highlight last; hovering middle switches to 1.
@@ -352,15 +352,15 @@ it("highlights any hovered or clicked legend series after downplaying others", a
   await waitFor(() => expect(dispatchActionCalls.length).toBe(3));
   expect(dispatchActionCalls.at(-1)).toEqual({
     type: "highlight",
-    seriesIndex: 0,
+    seriesName: "codex (5h)",
   });
 
   dispatchActionCalls.length = 0;
   await fireEvent.mouseEnter(middle);
   await waitFor(() => expect(dispatchActionCalls.length).toBe(3));
   expect(dispatchActionCalls).toEqual([
-    { type: "downplay", seriesIndex: 0 },
-    { type: "downplay", seriesIndex: 2 },
-    { type: "highlight", seriesIndex: 1 },
+    { type: "downplay", seriesName: "codex (5h)" },
+    { type: "downplay", seriesName: "antigravity (weekly)" },
+    { type: "highlight", seriesName: "claude (5h)" },
   ]);
 });

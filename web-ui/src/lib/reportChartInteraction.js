@@ -143,7 +143,7 @@ export function reportTooltipModel({
   previous = {},
   limit = TOOLTIP_SERIES_LIMIT,
 } = {}) {
-  const rows = (Array.isArray(points) ? points : [])
+  const rawRows = (Array.isArray(points) ? points : [])
     .filter(Boolean)
     .map((point) => ({
       seriesIndex: Number(point.seriesIndex ?? 0),
@@ -153,7 +153,30 @@ export function reportTooltipModel({
       dataIndex: Number(point.dataIndex ?? NaN),
     }));
 
-  if (!rows.length) return null;
+  if (!rawRows.length) return null;
+
+  // Deduplicate paired observed/projected halves sharing the same series name
+  // (e.g. at a `dashedAfter` boundary point), keeping the hovered or numeric
+  // reading so totals and tooltip lines never double-count a series.
+  const rows = [];
+  const byName = new Map();
+  for (const row of rawRows) {
+    if (!row.name) {
+      rows.push(row);
+      continue;
+    }
+    const existingIndex = byName.get(row.name);
+    if (existingIndex === undefined) {
+      byName.set(row.name, rows.length);
+      rows.push(row);
+    } else {
+      const existing = rows[existingIndex];
+      const replace =
+        row.seriesIndex === hoveredSeriesIndex ||
+        (!isNumber(existing.value) && isNumber(row.value));
+      if (replace) rows[existingIndex] = row;
+    }
+  }
 
   const axisLabel = String(
     points[0]?.axisValueLabel ?? points[0]?.axisValue ?? "",

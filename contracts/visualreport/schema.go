@@ -93,7 +93,7 @@ var (
 	// chartSeriesFields are the fields each series type accepts beyond type,
 	// name and data.
 	chartSeriesFields = map[string][]string{
-		"line": {"xAxisIndex", "yAxisIndex", "stack", "smooth", "step", "areaStyle", "symbolSize", "markLine"}, "bar": {"xAxisIndex", "yAxisIndex", "stack", "barWidth", "markLine"},
+		"line": {"xAxisIndex", "yAxisIndex", "stack", "smooth", "step", "areaStyle", "symbolSize", "markLine", "dashedAfter"}, "bar": {"xAxisIndex", "yAxisIndex", "stack", "barWidth", "markLine"},
 		"scatter": {"xAxisIndex", "yAxisIndex", "symbolSize", "markLine"}, "pie": {"radius", "center", "roseType"}, "heatmap": {"xAxisIndex", "yAxisIndex", "showValues"},
 		"graph": {"links", "symbolSize", "categories"}, "sankey": {"links", "orient"}, "treemap": nil,
 	}
@@ -102,7 +102,7 @@ var (
 		"line": {"step": {"start", "middle", "end"}}, "pie": {"roseType": {"radius", "area"}}, "graph": {"layout": {"circular", "none"}}, "sankey": {"orient": {"horizontal", "vertical"}},
 	}
 	chartSeriesNotes = map[string]map[string]string{
-		"line":    {"data": "1–200 numbers or null (one per category of the single category axis), or [x, y] pairs", "areaStyle": "{} to fill the area"},
+		"line":    {"data": "1–200 numbers or null (one per category of the single category axis), or [x, y] pairs", "areaStyle": "{} to fill the area", "dashedAfter": "value or time x-coordinate after which the line renders dashed"},
 		"bar":     {"data": "1–200 numbers or null (one per category of the single category axis), or [x, y] pairs", "barWidth": "1–80"},
 		"scatter": {"data": "1–200 [x, y] pairs, or numbers with one category axis"},
 		"heatmap": {"data": "[column, row, value] tuples indexing two category axes; must be the only series"},

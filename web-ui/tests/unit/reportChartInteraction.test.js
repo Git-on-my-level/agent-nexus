@@ -262,6 +262,22 @@ describe("reportTooltipModel", () => {
     expect(reportTooltipModel({ points: [] })).toBeNull();
     expect(reportTooltipModel()).toBeNull();
   });
+
+  it("deduplicates paired series sharing the same name at a dashedAfter boundary", () => {
+    const model = reportTooltipModel({
+      points: [
+        point(0, "codex (5h)", [1798497600000, 60]),
+        point(1, "codex (5h)", [1798497600000, 60]),
+        point(2, "claude (5h)", [1798497600000, 40]),
+      ],
+      hoveredSeriesIndex: 1,
+    });
+    expect(model.lead.name).toBe("codex (5h)");
+    expect(model.lead.seriesIndex).toBe(1);
+    expect(model.lead.share).toBeCloseTo(60, 5);
+    expect(model.rest.map((r) => r.name)).toEqual(["claude (5h)"]);
+    expect(model.more).toBe(0);
+  });
 });
 
 describe("previousPointValues", () => {
