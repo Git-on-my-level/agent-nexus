@@ -328,7 +328,7 @@
     color: var(--text-secondary);
   }
   .report-fold-badge {
-    --fold-tone: var(--accent);
+    --fold-tone: var(--ws-2);
     flex: none;
     padding: var(--space-2) var(--space-8);
     border-radius: var(--radius-full);

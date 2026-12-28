@@ -253,6 +253,9 @@
     gap: var(--space-8);
     min-width: 112px;
   }
+  .cell-meter[data-tone="info"] {
+    --meter-color: var(--ws-2);
+  }
   .cell-meter[data-tone="positive"] {
     --meter-color: var(--status-ok);
   }
@@ -295,7 +298,7 @@
     white-space: nowrap;
   }
   .cell-pill[data-tone="info"] {
-    --pill-color: var(--accent);
+    --pill-color: var(--ws-2);
   }
   .cell-pill[data-tone="positive"] {
     --pill-color: var(--status-ok);
