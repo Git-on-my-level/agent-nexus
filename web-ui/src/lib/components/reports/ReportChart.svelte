@@ -82,22 +82,26 @@
   }
 
   /**
-   * Highlight the active series and mute the others. With nothing active every
-   * series is downplayed back to its normal state, so unpinning restores the
-   * chart rather than leaving a series stuck emphasised.
+   * Highlight the active series and mute the others. Downplay runs before
+   * highlight so ECharts' `emphasis.focus: "series"` is never cleared by a
+   * later series' downplay. With nothing active every series is downplayed back
+   * to its normal state, so unpinning restores the chart cleanly.
    */
   $effect(() => {
     const instance = chart;
     const key = activeKey;
     if (!instance || !legend.show) return;
-    for (const item of legend.items) {
-      const target = item.dataName
+    const targetFor = (item) =>
+      item.dataName
         ? { seriesIndex: item.seriesIndex, name: item.dataName }
         : { seriesIndex: item.seriesIndex };
-      instance.dispatchAction({
-        type: key && item.key === key ? "highlight" : "downplay",
-        ...target,
-      });
+    let active = null;
+    for (const item of legend.items) {
+      if (key && item.key === key) active = item;
+      else instance.dispatchAction({ type: "downplay", ...targetFor(item) });
+    }
+    if (active) {
+      instance.dispatchAction({ type: "highlight", ...targetFor(active) });
     }
   });
 
