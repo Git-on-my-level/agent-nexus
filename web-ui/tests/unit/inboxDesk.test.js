@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, render, fireEvent, waitFor } from "@testing-library/svelte";
+import {
+  cleanup,
+  render,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/svelte";
+import { tick } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import { createAttentionHost, externalLink } from "$lib/attentionHost.js";
 import InboxShell from "$lib/components/inbox/InboxShell.svelte";
@@ -348,30 +355,140 @@ it("hides every new-thread control and ignores C in an all-Desk unified inbox", 
   expect(view.queryByText("New thread")).toBeNull();
 });
 
-it("renders rail nav links, workspace scope switcher, sign-out, and header shortcuts toggle", async () => {
-  const { store } = unifiedInbox({ allDesk: true });
+function railInbox(links = {}, me) {
+  const { store } = unifiedInbox({ options: true });
   cleanup();
+  return { store, view: render(InboxShell, { store, links, me }) };
+}
+
+it("draws mailboxes, primary links and counted workspaces in the rail", async () => {
+  const { view, store } = railInbox({
+    nav: [
+      { label: "Dashboards", href: "/hosted/dashboards" },
+      { label: "Unsafe", href: "javascript:alert(1)" },
+      { label: "Off site", href: "//example.org" },
+    ],
+  });
+  await view.findByText("Correct answer");
+  store.counts = { ...store.counts, waiting: 3, waiting_active: 1, done: 9 };
+  await tick();
+  const rail = view.container.querySelector(".app-rail");
+  const box = (name) => rail.querySelector(`[data-mailbox="${name}"]`);
+  expect(box("inbox").getAttribute("aria-current")).toBe("page");
+  expect(box("inbox").querySelector("[data-icon=inbox]")).toBeTruthy();
+  expect(box("waiting").querySelector(".rail-count").textContent.trim()).toBe(
+    "3",
+  );
+  expect(box("waiting").querySelector(".dot.is-live")).toBeTruthy();
+  expect(box("done").querySelector(".rail-count").textContent.trim()).toBe("");
+  expect([...rail.querySelectorAll("a")].map((a) => a.textContent.trim())).toEqual(
+    ["Dashboards"],
+  );
+  const group = within(view.getByRole("group", { name: "Workspaces" }));
+  const [all, desk, other] = group.getAllByRole("button");
+  expect(all.querySelector(".rail-count").textContent).toBe("2");
+  expect(other.querySelector(".rail-count").textContent).toBe("1");
+  expect(desk.querySelector(".ws-dot").getAttribute("style")).toContain("--ws-1");
+  expect(other.querySelector(".ws-dot").getAttribute("style")).toContain("--ws-2");
+  await fireEvent.click(other);
+  expect(store.scope).toBe("other");
+  expect(other.getAttribute("aria-pressed")).toBe("true");
+});
+
+it("keeps account links, appearance, shortcuts and sign-out in the account menu", async () => {
   const signOut = vi.fn();
-  const view = render(InboxShell, {
-    store,
-    links: {
-      more: [
-        { label: "Dashboards", href: "/hosted/dashboards" },
-        { label: "Account settings", href: "/hosted/settings" },
-      ],
+  const { view } = railInbox(
+    {
+      more: [{ label: "Account settings", href: "/hosted/settings" }],
       signOut,
     },
-  });
-  await view.findByRole("textbox", { name: "Answer" });
-  expect(view.getByRole("link", { name: "Dashboards" }).getAttribute("href")).toBe(
-    "/hosted/dashboards",
+    { name: "Ada Reed", initials: "AR", secondary: "ada@example.org" },
   );
-  expect(view.getByRole("link", { name: "Account settings" }).getAttribute("href")).toBe(
-    "/hosted/settings",
+  await view.findByText("Correct answer");
+  const open = () =>
+    fireEvent.click(view.getByRole("button", { name: "Account menu: Ada Reed" }));
+  await open();
+  expect(view.getByText("ada@example.org")).toBeTruthy();
+  expect(
+    view.getByRole("menuitem", { name: "Account settings" }).getAttribute("href"),
+  ).toBe("/hosted/settings");
+  await fireEvent.click(view.getByRole("menuitem", { name: "Dark appearance" }));
+  expect(document.documentElement.dataset.theme).toBe("dark");
+  await fireEvent.click(view.getByRole("button", { name: "Light appearance" }));
+  expect(document.documentElement.dataset.theme).toBe("light");
+  await open();
+  await fireEvent.click(
+    view.getByRole("menuitem", { name: "Keyboard shortcuts" }),
   );
-  expect(view.getByRole("group", { name: "Workspaces" })).toBeTruthy();
-  await fireEvent.click(view.getByRole("button", { name: "Sign out" }));
+  const sheet = view.getByRole("dialog", { name: "Keyboard shortcuts" });
+  expect(sheet.closest(".nx")).toBeTruthy();
+  await fireEvent.keyDown(window, { key: "?" });
+  await open();
+  await fireEvent.click(view.getByRole("menuitem", { name: "Sign out" }));
   expect(signOut).toHaveBeenCalledOnce();
-  await fireEvent.click(view.getByRole("button", { name: /Keyboard shortcuts/i }));
-  expect(view.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
+  expect(view.queryByRole("menu")).toBeNull();
+});
+
+it("keeps a host's navItems reachable when it passes nothing else", async () => {
+  const h = host("nav");
+  h.navItems = [{ label: "Dashboards", href: "/hosted/dashboards" }];
+  const view = render(DeskInboxShell, { host: h });
+  await fireEvent.click(view.getByRole("button", { name: "Account menu: You" }));
+  expect(view.getByRole("menuitem", { name: "Dashboards" })).toBeTruthy();
+  expect(view.queryByRole("menuitem", { name: "Sign out" })).toBeNull();
+});
+
+it("runs the triage keys against the open thread", async () => {
+  Element.prototype.scrollIntoView = vi.fn();
+  const { view, store } = railInbox();
+  await view.findByText("Correct answer");
+  const pick = vi.spyOn(store.actions, "pick").mockResolvedValue(null);
+  const resolve = vi.spyOn(store.actions, "resolve").mockResolvedValue(null);
+  const press = (key, target = window) => fireEvent.keyDown(target, { key });
+
+  await press("2");
+  expect(pick).toHaveBeenCalledWith(
+    "desk|1",
+    expect.objectContaining({ id: "1:0" }),
+    1,
+    expect.objectContaining({ label: "No" }),
+    "",
+  );
+  await press("e");
+  expect(resolve).toHaveBeenCalledWith("desk|1");
+  await press("s");
+  expect(view.getByText("Snooze until")).toBeTruthy();
+  await press("Escape");
+  expect(view.queryByRole("menu")).toBeNull();
+
+  await press("r");
+  const reply = view.getByRole("textbox", { name: "Reply" });
+  expect(document.activeElement).toBe(reply);
+  await press("j", reply);
+  expect(store.selectedKey).toBe("desk|1");
+  await press("Escape", reply);
+  expect(document.activeElement).not.toBe(reply);
+
+  await press("/");
+  expect(document.activeElement).toBe(view.getByRole("searchbox"));
+  await press("Escape", document.activeElement);
+  const keys = store.visibleRows.map((row) => row.key);
+  const down = keys[0] === "desk|1";
+  await press(down ? "j" : "k");
+  expect(store.selectedKey).toBe("other|2");
+  await press(down ? "ArrowUp" : "ArrowDown");
+  expect(store.selectedKey).toBe("desk|1");
+  delete Element.prototype.scrollIntoView;
+});
+
+it("offers the mailboxes and first primary link in the phone bottom bar", async () => {
+  const { view, store } = railInbox({
+    nav: [{ label: "Dashboards", href: "/hosted/dashboards" }],
+  });
+  const bar = within(
+    view.getByRole("navigation", { name: "Inbox navigation" }),
+  );
+  expect(bar.getByRole("link", { name: "Dashboards" })).toBeTruthy();
+  await fireEvent.click(bar.getByRole("button", { name: /Waiting/ }));
+  expect(store.mailbox).toBe("waiting");
 });

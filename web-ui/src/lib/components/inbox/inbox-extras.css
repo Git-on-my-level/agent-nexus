@@ -440,8 +440,11 @@
 .nx.is-mobile .field-row {
   grid-template-columns: 1fr;
 }
+/* Above the reply dock while a thread is open, else above the bottom bar. */
 .nx.is-mobile .toast {
-  bottom: var(--space-16);
+  bottom: calc(
+    var(--dock-h, calc(52px + env(safe-area-inset-bottom))) + var(--space-12)
+  );
 }
 .nx .thread-back {
   display: none;

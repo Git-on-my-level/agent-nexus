@@ -1,4 +1,5 @@
 <script>
+  import Icon from "$lib/components/ui/Icon.svelte";
   import DataPanel from "./DataPanel.svelte";
   import { PANEL_FIT_WIDTH } from "./panelFit.js";
   import {
@@ -61,7 +62,7 @@
       {/each}
     </div>
   {:else if node.type === "disclosure"}
-    <details open={node.open}>
+    <details class="report-disclosure" open={node.open}>
       <summary>{node.title}</summary>
       {#each node.children as child}{@render layout(child, sliceLast)}{/each}
     </details>
@@ -73,7 +74,7 @@
       open={Boolean(node.open)}
     >
       <summary class="report-fold-summary">
-        <span class="report-fold-chevron" aria-hidden="true">▸</span>
+        <Icon name="chevR" class="report-fold-chevron" />
         <span class="report-fold-heading">
           <span class="report-fold-label">{node.label}</span>
           {#if node.description}
@@ -134,18 +135,22 @@
   {:else}
     <section>
       {#if node.title}<h3>{node.title}</h3>{/if}
-      {#if node.description}<p>{node.description}</p>{/if}
+      {#if node.description}<p class="report-note">{node.description}</p>{/if}
       {#each node.children as child}{@render layout(child, sliceLast)}{/each}
     </section>
   {/if}
 {/snippet}
 
 <section aria-label="Snapshot report">
-  {#if report.title}<h2 class="text-xl font-semibold">{report.title}</h2>{/if}
-  {#if report.summary}<p>{report.summary}</p>{/if}
+  {#if report.title || report.summary}
+    <header class="report-head">
+      {#if report.title}<h2>{report.title}</h2>{/if}
+      {#if report.summary}<p>{report.summary}</p>{/if}
+    </header>
+  {/if}
   {#if report.layout}{@render layout(report.layout)}{/if}
   {#if remainder.children.length}{@render layout(remainder)}{/if}
-  {#if !report.panels.length}<p>No panels available</p>{/if}
+  {#if !report.panels.length}<p class="report-note">No panels available</p>{/if}
 </section>
 
 <style>
@@ -158,7 +163,7 @@
   .report-switch-panel,
   .report-fold-body {
     display: grid;
-    gap: 12px;
+    gap: var(--space-12);
     min-width: 0;
     overflow-wrap: anywhere;
     grid-template-columns: minmax(0, 1fr);
@@ -184,113 +189,167 @@
   .authored {
     grid-template-columns: minmax(0, 1fr);
   }
+  .report-head {
+    display: grid;
+    gap: var(--space-6);
+    margin-bottom: var(--space-8);
+  }
+  h2 {
+    font-size: var(--text-xl);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-tight);
+    letter-spacing: var(--tracking-tight);
+    color: var(--text-primary);
+  }
+  .report-head p {
+    max-width: var(--measure);
+    font-size: var(--text-md);
+    line-height: var(--leading-prose);
+    color: var(--text-secondary);
+  }
+  h3 {
+    margin-top: var(--space-8);
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    color: var(--text-primary);
+  }
+  .report-note {
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+  }
+  .report-disclosure > summary {
+    padding: var(--space-6) 0;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .report-disclosure > summary:hover {
+    color: var(--text-primary);
+  }
   .report-switch-bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
   }
   .report-switch-label {
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--fg-muted, #6b7280);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    color: var(--text-secondary);
   }
   .report-switch-group {
     display: inline-flex;
     flex-wrap: wrap;
-    padding: 2px;
-    border-radius: 8px;
-    border: 1px solid var(--hairline, rgba(128, 128, 128, 0.25));
-    background: var(--sunken, rgba(128, 128, 128, 0.08));
-    gap: 2px;
+    gap: var(--space-2);
+    padding: var(--space-2);
+    border-radius: var(--radius-md);
+    background: var(--bg-sunken);
   }
   .report-switch-btn {
+    min-height: var(--control-sm);
+    padding: 0 var(--space-10);
     border: 0;
+    border-radius: var(--radius-sm);
     background: transparent;
-    color: var(--fg-muted, #6b7280);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    padding: 4px 10px;
-    border-radius: 6px;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
     cursor: pointer;
-    line-height: 1.25rem;
+    transition:
+      background-color var(--dur-2),
+      color var(--dur-2);
+  }
+  .report-switch-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
   }
   .report-switch-btn.selected {
-    background: var(--panel, #ffffff);
-    color: var(--fg, inherit);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    /* The ring separates the tab from the track in dark, where both are close. */
+    box-shadow:
+      var(--shadow-xs),
+      0 0 0 1px var(--border-default);
   }
   .report-fold {
-    border: 1px solid var(--hairline, rgba(128, 128, 128, 0.25));
-    border-radius: 8px;
-    background: var(--panel, transparent);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
   }
   .report-fold-summary {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 10px 14px;
+    gap: var(--space-10);
+    padding: var(--space-10) var(--space-14);
+    background: var(--bg-rail);
     cursor: pointer;
     list-style: none;
     user-select: none;
+    transition: background-color var(--dur-2);
   }
   .report-fold-summary::-webkit-details-marker {
     display: none;
   }
-  .report-fold-chevron {
-    font-size: 0.75rem;
-    color: var(--fg-muted, #6b7280);
-    transition: transform 0.12s ease;
-    display: inline-block;
+  .report-fold-summary:hover {
+    background: var(--panel-hover);
   }
-  .report-fold[open] > .report-fold-summary .report-fold-chevron {
+  .report-fold-summary:focus-visible {
+    outline-offset: -2px;
+    border-radius: var(--radius-lg);
+  }
+  .report-fold[open] > .report-fold-summary {
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .report-fold-summary > :global(.report-fold-chevron) {
+    color: var(--text-tertiary);
+    transition: transform var(--dur-2) var(--ease-out);
+  }
+  .report-fold[open]
+    > .report-fold-summary
+    > :global(.report-fold-chevron) {
     transform: rotate(90deg);
   }
   .report-fold-heading {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-2) var(--space-8);
     flex: 1 1 auto;
     min-width: 0;
   }
   .report-fold-label {
-    font-weight: 500;
-    font-size: 0.9375rem;
+    font-size: var(--text-md);
+    font-weight: var(--weight-medium);
+    color: var(--text-primary);
   }
   .report-fold-description {
-    font-size: 0.8125rem;
-    color: var(--fg-muted, #6b7280);
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
   }
   .report-fold-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.125rem 0.5rem;
-    border-radius: 9999px;
-    font-size: 0.75rem;
-    font-weight: 500;
+    --fold-tone: var(--accent);
+    flex: none;
+    padding: var(--space-2) var(--space-8);
+    border-radius: var(--radius-full);
+    background: color-mix(in srgb, var(--fold-tone) 12%, transparent);
+    color: var(--fold-tone);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    line-height: 16px;
     white-space: nowrap;
-    background: color-mix(
-      in srgb,
-      var(--fold-tone, var(--status-info, #2563eb)) 14%,
-      transparent
-    );
-    color: var(--fold-tone, var(--status-info, #2563eb));
-  }
-  .report-fold-badge[data-tone="info"] {
-    --fold-tone: var(--status-info, #2563eb);
   }
   .report-fold-badge[data-tone="positive"] {
-    --fold-tone: var(--status-ok, #16a34a);
+    --fold-tone: var(--status-ok);
   }
   .report-fold-badge[data-tone="warning"] {
-    --fold-tone: var(--status-warn, #d97706);
+    --fold-tone: var(--status-warn);
   }
   .report-fold-badge[data-tone="danger"] {
-    --fold-tone: var(--status-err, #dc2626);
+    --fold-tone: var(--status-danger);
   }
   .report-fold-body {
-    padding: 0 14px 14px;
+    padding: var(--space-12);
   }
   @container (min-width: 761px) {
     .authored {
