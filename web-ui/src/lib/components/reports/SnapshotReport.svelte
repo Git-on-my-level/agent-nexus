@@ -1,5 +1,6 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
+  import { commonSnapshotProvenance } from "$lib/reportSources.js";
   import DataPanel from "./DataPanel.svelte";
   import { PANEL_FIT_WIDTH } from "./panelFit.js";
   import {
@@ -18,6 +19,9 @@
   const autoGrid = createAutoGrid();
   let remainder = $derived(
     autoGrid(report.panels.filter((panel) => !placed.has(panel.id))),
+  );
+  let sharedProvenance = $derived(
+    commonSnapshotProvenance(report.panels, now, report.sources),
   );
 
   function activeSwitchItem(node) {
@@ -42,7 +46,13 @@
 {#snippet layout(node, sliceLast = null)}
   {#if node.type === "panel"}
     {@const panel = panels.get(node.panel_id)}
-    {#if panel}<DataPanel {panel} {now} sources={report.sources} {sliceLast} />{/if}
+    {#if panel}<DataPanel
+        {panel}
+        {now}
+        sources={report.sources}
+        {sliceLast}
+        {sharedProvenance}
+      />{/if}
   {:else if node.type === "grid"}
     {@const children = node.children.filter((child) =>
       layoutHasVisiblePanels(child, panels),
@@ -125,13 +135,30 @@
       </div>
     </div>
   {:else if node.type === "tabs"}
-    <!-- Keep every view readable in the static snapshot. -->
-    {#each node.items as item}
-      <section>
-        <h3>{item.label}</h3>
-        {#each item.children as child}{@render layout(child, sliceLast)}{/each}
-      </section>
-    {/each}
+    {@const active = activeSwitchItem(node)}
+    <div class="report-tabs" data-report-tabs={node.id}>
+      <div class="report-tabs-bar" role="tablist" aria-label={node.id}>
+        {#each node.items ?? [] as item}
+          {@const isSelected = active?.id === item.id}
+          <button
+            type="button"
+            role="tab"
+            class="report-tab-btn"
+            class:selected={isSelected}
+            aria-selected={isSelected}
+            onclick={() => selectSwitch(node.id, item.id)}
+          >
+            {item.label}
+          </button>
+        {/each}
+      </div>
+      <div class="report-tabs-panel" role="tabpanel">
+        {#each active?.children ?? [] as child}{@render layout(
+            child,
+            sliceLast,
+          )}{/each}
+      </div>
+    </div>
   {:else}
     <section>
       {#if node.title}<h3>{node.title}</h3>{/if}
@@ -142,10 +169,15 @@
 {/snippet}
 
 <section aria-label="Snapshot report">
-  {#if report.title || report.summary}
+  {#if report.title || report.summary || sharedProvenance}
     <header class="report-head">
       {#if report.title}<h2>{report.title}</h2>{/if}
       {#if report.summary}<p>{report.summary}</p>{/if}
+      {#if sharedProvenance}
+        <p class="report-provenance" data-report-provenance>
+          {sharedProvenance}
+        </p>
+      {/if}
     </header>
   {/if}
   {#if report.layout}{@render layout(report.layout)}{/if}
@@ -161,9 +193,11 @@
   .placement,
   .report-switch,
   .report-switch-panel,
+  .report-tabs,
+  .report-tabs-panel,
   .report-fold-body {
     display: grid;
-    gap: var(--space-12);
+    gap: var(--space-10);
     min-width: 0;
     overflow-wrap: anywhere;
     grid-template-columns: minmax(0, 1fr);
@@ -191,8 +225,8 @@
   }
   .report-head {
     display: grid;
-    gap: var(--space-6);
-    margin-bottom: var(--space-8);
+    gap: var(--space-4);
+    margin-bottom: var(--space-4);
   }
   h2 {
     font-size: var(--text-xl);
@@ -206,6 +240,45 @@
     font-size: var(--text-md);
     line-height: var(--leading-prose);
     color: var(--text-secondary);
+  }
+  .report-head p.report-provenance {
+    max-width: none;
+    font-size: var(--text-xs);
+    line-height: var(--leading-snug);
+    color: var(--text-tertiary);
+  }
+  .report-tabs-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .report-tab-btn {
+    position: relative;
+    padding: var(--space-6) var(--space-10);
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+    transition: color var(--dur-2);
+  }
+  .report-tab-btn:hover {
+    color: var(--text-primary);
+  }
+  .report-tab-btn.selected {
+    color: var(--text-primary);
+  }
+  .report-tab-btn.selected::after {
+    content: "";
+    position: absolute;
+    left: var(--space-8);
+    right: var(--space-8);
+    bottom: -1px;
+    height: 2px;
+    border-radius: var(--radius-full);
+    background: var(--accent);
   }
   h3 {
     margin-top: var(--space-8);

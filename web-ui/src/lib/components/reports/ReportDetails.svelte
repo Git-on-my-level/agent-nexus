@@ -1,4 +1,5 @@
 <script>
+  import { tooltip } from "$lib/actions/tooltip.js";
   import RefText from "$lib/components/RefText.svelte";
   import UnavailableValue from "$lib/components/UnavailableValue.svelte";
   import { metricValue } from "$lib/unavailableValue.js";
@@ -52,7 +53,12 @@
       {@const metric = metricValue(item.value)}
       <div class="metric" data-tone={item.tone ?? "neutral"}>
         <p class="metric-label">{item.label}</p>
-        <strong class="metric-value">
+        <strong
+          class="metric-value"
+          use:tooltip={metric.available
+            ? { text: metric.text, ifClipped: true }
+            : ""}
+        >
           {#if metric.available}{metric.text}{:else}<UnavailableValue
               reason={metric.reason}
             />{/if}
@@ -123,18 +129,19 @@
 <style>
   .callout {
     display: flex;
-    gap: 14px;
+    gap: 10px;
     align-items: flex-start;
-    padding: 4px 0;
+    padding: 0;
   }
   .callout-symbol {
     display: grid;
     place-items: center;
     flex: none;
-    width: 26px;
-    height: 26px;
+    width: 22px;
+    height: 22px;
     border: 1px solid var(--line-strong);
     border-radius: 50%;
+    font-size: 12px;
     font-weight: 600;
     color: var(--accent-text);
   }
@@ -144,7 +151,7 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--accent-text);
-    margin: 4px 0 8px;
+    margin: 1px 0 3px;
   }
   .callout[data-tone="warning"] .callout-symbol,
   .callout[data-tone="warning"] .callout-label {
@@ -155,33 +162,38 @@
     color: var(--danger-text);
   }
   .callout-text {
-    font-size: 14px;
-    line-height: 1.7;
+    font-size: 13px;
+    line-height: 1.5;
     white-space: pre-line;
   }
   .metrics {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
-    gap: 24px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+    gap: 10px 16px;
   }
   .metric {
     min-width: 0;
   }
   .metric-label {
     font-size: 11px;
+    line-height: 1.3;
     color: var(--fg-muted);
   }
   .metric-value {
     display: block;
-    font-size: clamp(26px, 3vw, 40px);
-    letter-spacing: -0.055em;
-    line-height: 1.25;
-    margin: 8px 0;
-    font-weight: 500;
+    font-size: clamp(18px, 1.8vw, 24px);
+    letter-spacing: -0.025em;
+    line-height: 1.2;
+    margin: 2px 0 3px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .metric-detail {
     font-size: 11px;
-    line-height: 1.5;
+    line-height: 1.35;
     color: var(--fg-muted);
   }
   .metric svg {
