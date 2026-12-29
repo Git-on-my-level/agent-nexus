@@ -33,7 +33,39 @@ export function snapshotStatus(panel, now, sources = []) {
   ]
     .filter(Boolean)
     .join(" · ");
-  return { unavailable, stale, text };
+  return { unavailable, stale, truncated: Boolean(truncated), text };
+}
+
+/**
+ * When at least two normal panels (and at least half of the report's panels)
+ * share identical provenance metadata, surface it once at the report level
+ * instead of repeating the same header line on every card.
+ */
+export function commonSnapshotProvenance(panels, now, sources = []) {
+  if (!Array.isArray(panels) || panels.length < 2) return "";
+  const counts = new Map();
+  let bestText = "";
+  let bestCount = 0;
+  for (const panel of panels) {
+    if (!panel || !panel.data || !Object.keys(panel.data).length) continue;
+    const status = snapshotStatus(panel, now, sources);
+    if (
+      status.unavailable ||
+      status.stale ||
+      status.truncated ||
+      !status.text ||
+      status.text === "Age unknown"
+    ) {
+      continue;
+    }
+    const next = (counts.get(status.text) ?? 0) + 1;
+    counts.set(status.text, next);
+    if (next > bestCount) {
+      bestCount = next;
+      bestText = status.text;
+    }
+  }
+  return bestCount >= 2 && bestCount * 2 >= panels.length ? bestText : "";
 }
 
 export function metricChartData({ points, label, unit, illustrative }) {

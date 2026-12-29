@@ -364,3 +364,128 @@ it("highlights any hovered or clicked legend series after downplaying others", a
     { type: "highlight", seriesName: "claude (5h)" },
   ]);
 });
+
+it("deduplicates shared panel provenance while preserving stale and distinct panels", () => {
+  const observed = "2026-01-01T11:00:00Z";
+  const report = {
+    title: "Usage limits",
+    sources: [
+      { id: "prom", label: "Prometheus" },
+      { id: "other", label: "Other source" },
+    ],
+    panels: [
+      panel(
+        "metric-strip",
+        { items: [{ label: "Tightest", value: "claude-1 · 92%", detail: "5h" }] },
+        {
+          id: "summary",
+          provenance: "verified",
+          author: "fleet-plans-sync",
+          observed_at: observed,
+          source_ids: ["prom"],
+        },
+      ),
+      panel(
+        "metric",
+        { value: 12, unit: "%" },
+        {
+          id: "p2",
+          provenance: "verified",
+          author: "fleet-plans-sync",
+          observed_at: observed,
+          source_ids: ["prom"],
+        },
+      ),
+      panel(
+        "metric",
+        { value: 99, unit: "%" },
+        {
+          id: "stale-panel",
+          freshness: "stale",
+          provenance: "verified",
+          author: "fleet-plans-sync",
+          observed_at: observed,
+          source_ids: ["prom"],
+        },
+      ),
+      panel(
+        "metric",
+        { value: 5, unit: "%" },
+        {
+          id: "other-panel",
+          provenance: "reported",
+          author: "manual",
+          observed_at: observed,
+          source_ids: ["other"],
+        },
+      ),
+    ],
+  };
+
+  const view = render(SnapshotReport, {
+    report,
+    now: Date.parse("2026-01-01T12:00:00Z"),
+  });
+  const shared = view.container.querySelector("[data-report-provenance]");
+  expect(shared?.textContent?.trim()).toBe(
+    "1h ago · verified · fleet-plans-sync · Prometheus",
+  );
+  // Matching normal panels omit per-panel meta
+  expect(
+    view.container.querySelector(
+      '[data-report-panel="summary"] .report-panel-meta',
+    ),
+  ).toBeNull();
+  expect(
+    view.container.querySelector('[data-report-panel="p2"] .report-panel-meta'),
+  ).toBeNull();
+  // Stale and distinct-source panels keep their per-panel meta
+  expect(
+    view.container.querySelector(
+      '[data-report-panel="stale-panel"] .report-panel-meta',
+    )?.textContent,
+  ).toContain("Stale");
+  expect(
+    view.container.querySelector(
+      '[data-report-panel="other-panel"] .report-panel-meta',
+    )?.textContent,
+  ).toContain("Other source");
+});
+
+it("renders layout tabs interactively instead of stacked sections", async () => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  const report = {
+    title: "Fleet Health",
+    sources: [],
+    layout: {
+      type: "tabs",
+      id: "fleet-tabs",
+      items: [
+        {
+          id: "overview",
+          label: "Overview",
+          children: [{ type: "panel", panel_id: "ov" }],
+        },
+        {
+          id: "hosts",
+          label: "Hosts",
+          children: [{ type: "panel", panel_id: "hs" }],
+        },
+      ],
+    },
+    panels: [
+      panel("metric", { value: 4, unit: "hosts" }, { id: "ov", title: "Online" }),
+      panel("callout", { tone: "info", text: "All hosts reachable" }, { id: "hs", title: "Host status" }),
+    ],
+  };
+
+  const view = render(SnapshotReport, { report });
+  expect(view.getByText("4 hosts")).toBeTruthy();
+  expect(view.queryByText("All hosts reachable")).toBeNull();
+
+  await fireEvent.click(view.getByRole("tab", { name: "Hosts" }));
+  expect(view.getByText("All hosts reachable")).toBeTruthy();
+  expect(view.queryByText("4 hosts")).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+});

@@ -9,7 +9,13 @@
   import ReportChart from "./ReportChart.svelte";
   import ReportDetails from "./ReportDetails.svelte";
 
-  let { panel, now = Date.now(), sources = [], sliceLast = null } = $props();
+  let {
+    panel,
+    now = Date.now(),
+    sources = [],
+    sliceLast = null,
+    sharedProvenance = "",
+  } = $props();
   function hasData(type, data) {
     if (!data) return false;
     switch (type) {
@@ -62,29 +68,42 @@
   );
   let rawData = $derived(fallback?.data ?? panel.data ?? {});
   let data = $derived(slicePanelData(panel.type, rawData, sliceLast));
+  let showMeta = $derived(
+    Boolean(fallback) ||
+      status.stale ||
+      status.unavailable ||
+      status.truncated ||
+      !sharedProvenance ||
+      status.text !== sharedProvenance,
+  );
 </script>
 
 <article
   class="report-panel"
   data-report-panel={panel.id}
+  data-panel-type={panel.type}
   aria-label={panel.title}
 >
-  <header class="report-panel-head">
-    <h3>{panel.title}</h3>
-    <p
-      class="report-panel-meta"
-      class:warning={status.stale || status.unavailable}
-    >
-      {status.text}
-      {#if fallback}
-        <span class="report-panel-fallback"
-          >Fallback snapshot{fallback.as_of
-            ? ` · ${fallback.as_of}`
-            : ""}</span
+  {#if panel.title || showMeta}
+    <header class="report-panel-head">
+      {#if panel.title}<h3>{panel.title}</h3>{/if}
+      {#if showMeta}
+        <p
+          class="report-panel-meta"
+          class:warning={status.stale || status.unavailable}
         >
+          {status.text}
+          {#if fallback}
+            <span class="report-panel-fallback"
+              >Fallback snapshot{fallback.as_of
+                ? ` · ${fallback.as_of}`
+                : ""}</span
+            >
+          {/if}
+        </p>
       {/if}
-    </p>
-  </header>
+    </header>
+  {/if}
   {#if status.unavailable && !fallback}
     {#if panel.message}<p class="report-panel-note">{panel.message}</p>{/if}
   {:else if panel.type === "metric"}
@@ -155,11 +174,16 @@
 <style>
   .report-panel {
     min-width: 0;
-    padding: var(--space-14) var(--space-16) var(--space-16);
+    padding: var(--space-12) var(--space-14) var(--space-14);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     background: var(--bg-elevated);
     color: var(--text-primary);
+  }
+  .report-panel[data-panel-type="metric-strip"],
+  .report-panel[data-panel-type="callout"],
+  .report-panel[data-panel-type="metric"] {
+    padding: var(--space-10) var(--space-14);
   }
   .report-panel-head {
     display: flex;
@@ -167,7 +191,12 @@
     align-items: baseline;
     justify-content: space-between;
     gap: var(--space-2) var(--space-12);
-    margin-bottom: var(--space-12);
+    margin-bottom: var(--space-8);
+  }
+  .report-panel[data-panel-type="metric-strip"] .report-panel-head,
+  .report-panel[data-panel-type="callout"] .report-panel-head,
+  .report-panel[data-panel-type="metric"] .report-panel-head {
+    margin-bottom: var(--space-6);
   }
   h3 {
     font-size: var(--text-md);
