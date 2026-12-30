@@ -74,7 +74,29 @@ func TestHTTP(t *testing.T) {
 	call("a", "POST", path+"/witness", "{}", 403)
 	call("b", "POST", path+"/witness", "{}", 200)
 	call("h", "POST", thread+"/decide", `{"response_text":"no"}`, 200)
-	call("a", "POST", "/v2/w/tells", `{"title":"FYI","idempotency_key":"f"}`, 200)
+	var tellReceipt Receipt
+	if err := json.Unmarshal([]byte(call("a", "POST", "/v2/w/tells", `{"title":"FYI","idempotency_key":"f"}`, 200)), &tellReceipt); err != nil {
+		t.Fatal(err)
+	}
+	// Another agent cannot withdraw someone else's tell; owner can withdraw via /asks/{id}/withdraw or /tells/{id}/withdraw.
+	call("b", "POST", "/v2/w/asks/"+string(tellReceipt.ID)+"/withdraw", `{"reason":"not mine"}`, 403)
+	if body := call("a", "POST", "/v2/w/asks/"+string(tellReceipt.ID)+"/withdraw", `{"reason":"stale"}`, 200); !strings.Contains(body, `"closed_at":`) || strings.Contains(body, `"closed_at":null`) {
+		t.Fatalf("expected closed tell, got %s", body)
+	}
+	call("a", "POST", "/v2/w/asks/"+string(tellReceipt.ID)+"/withdraw", `{"reason":"again"}`, 409)
+	var tellReceipt2 Receipt
+	if err := json.Unmarshal([]byte(call("a", "POST", "/v2/w/tells", `{"title":"FYI 2","idempotency_key":"f2"}`, 200)), &tellReceipt2); err != nil {
+		t.Fatal(err)
+	}
+	if body := call("a", "POST", "/v2/w/tells/"+string(tellReceipt2.ID)+"/withdraw", `{"reason":"cleanup"}`, 200); !strings.Contains(body, `"closed_at":`) || strings.Contains(body, `"closed_at":null`) {
+		t.Fatalf("expected closed tell via /tells, got %s", body)
+	}
+	if waitingBody := call("h", "POST", "/account/inbox", `{"mailbox":"waiting"}`, 200); strings.Contains(waitingBody, string(tellReceipt.ID)) || strings.Contains(waitingBody, string(tellReceipt2.ID)) {
+		t.Fatalf("withdrawn tells should leave waiting mailbox: %s", waitingBody)
+	}
+	if doneBody := call("h", "POST", "/account/inbox", `{"mailbox":"done"}`, 200); !strings.Contains(doneBody, string(tellReceipt.ID)) || !strings.Contains(doneBody, string(tellReceipt2.ID)) {
+		t.Fatalf("withdrawn tells should appear in done mailbox: %s", doneBody)
+	}
 	if !strings.Contains(call("h", "POST", "/account/inbox", "{}", 200), `"threads":[]`) {
 		t.Fatal("unexpected inbox")
 	}

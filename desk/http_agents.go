@@ -64,7 +64,7 @@ func agentRequest(s Scope, a Agent, r *http.Request) (any, error) {
 		return obj{"delivery": o}, err
 	case "POST /v2/{workspace}/deliveries/{id}/ack":
 		return obj{"status": Acknowledged}, s.Ack(ctx, a.ID, id, time.Now().UTC())
-	case "POST /v2/{workspace}/asks/{id}/relay", "POST /v2/{workspace}/asks/{id}/witness", "POST /v2/{workspace}/asks/{id}/withdraw":
+	case "POST /v2/{workspace}/asks/{id}/relay", "POST /v2/{workspace}/asks/{id}/witness", "POST /v2/{workspace}/asks/{id}/withdraw", "POST /v2/{workspace}/tells/{id}/withdraw":
 		var in struct {
 			Answer   string `json:"answer"`
 			Evidence string `json:"evidence"`

@@ -101,7 +101,7 @@ func Transition(t Thread, e Event) (Thread, []Effect, error) {
 		if (kind == "withdraw") != isAgent {
 			return t, nil, Forbidden
 		}
-		if isAgent && (answered || t.AskID == "") {
+		if isAgent && answered {
 			return t, nil, Conflict
 		}
 		t.ClosedAt = &e.At
