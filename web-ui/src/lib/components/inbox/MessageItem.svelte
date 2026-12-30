@@ -17,6 +17,7 @@
    * @type {{
    *   entry: any,
    *   now: number,
+   *   note?: boolean,
    *   what?: string,
    *   me?: { name: string, initials: string },
    *   organizationSlug?: string,
@@ -32,6 +33,8 @@
   let {
     entry,
     now,
+    /** A human note: kept on the thread, never sent as a reply. */
+    note = false,
     what = "",
     me = { name: "You", initials: "Y" },
     organizationSlug = "",
@@ -69,6 +72,8 @@
 <article
   class="message"
   class:is-pending={pending}
+  class:is-note={note}
+  data-note={note ? "" : undefined}
   data-component="MessageItem"
 >
   <div class="byline">
@@ -83,6 +88,9 @@
           ><HostTag host={who.host} display={who.hostLabel} {peers} /></span
         >{/if}
     {/if}
+    {#if note}<span class="message-note-tag" title="Notes don’t wake the agent"
+        ><Icon name="comment" />Note</span
+      >{/if}
     {#if what}<span class="byline-what">{what}</span>{/if}
     <time datetime={entry.created_at}
       >{pending ? "" : stampTime(entry.created_at, now)}</time

@@ -6,6 +6,7 @@
   import "./inbox-picker.css";
   import "./inbox-decision.css";
   import "./inbox-polish.css";
+  import "./inbox-follow-up.css";
   import "./inbox-mobile.css";
   import { onMount, tick, untrack } from "svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
@@ -60,6 +61,7 @@
     },
     AgentPicker: DeskRecipients,
     HandoffPicker: DeskRecipients,
+    focusReply: () => composerInput?.focus(),
     openMenu,
     closeMenu,
   });
@@ -236,7 +238,7 @@
   <div class="nx-list-col">
     <ThreadList {now} canCompose={false} bind:searchInput />
     <nav class="bottom-bar" aria-label="Inbox navigation">
-      {#each ["inbox", "waiting"] as box (box)}
+      {#each ["inbox", "waiting", "fyi"] as box (box)}
         <button
           class="bottom-bar-item"
           class:is-active={store.mailbox === box}

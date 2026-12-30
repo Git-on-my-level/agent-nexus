@@ -337,7 +337,8 @@ it("keeps preset Desk choices separate from replies and focuses them for correct
   expect(view.getByRole("textbox", { name: "Reply" }).placeholder).toBe(
     "Reply, or add a note to your choice…",
   );
-  expect(view.getByRole("button", { name: "Reply" })).toBeTruthy();
+  expect(view.getByRole("button", { name: "Save reply" })).toBeTruthy();
+  expect(view.getByText(/only reads final decisions/)).toBeTruthy();
   expect(view.container.querySelector(".composer-to").disabled).toBe(true);
 });
 

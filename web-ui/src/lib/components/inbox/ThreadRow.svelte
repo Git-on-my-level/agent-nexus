@@ -3,8 +3,9 @@
   import HostGlyph from "$lib/components/page/HostGlyph.svelte";
   import { ambiguousNames, parseAgentIdentity } from "$lib/agentIdentity.js";
   import { mailboxLabel, relTime, rowMeta } from "$lib/inboxThreadModel.js";
+  import { overdueCue } from "$lib/inboxFollowUp.js";
   import { waitReceipt } from "$lib/inboxWaitReceipt.js";
-  import { onDestroy } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import { inboxContext } from "./inboxContext.js";
 
   const WARM_DELAY_MS = 80;
@@ -16,7 +17,8 @@
    */
   let { row, now, ambiguous = null } = $props();
 
-  const { store, actions, openMenu, ui } = inboxContext();
+  const { store, actions, openMenu, ui, focusReply } =
+    inboxContext();
 
   const selected = $derived(row.key === store.selectedKey);
   const ghost = $derived(Boolean(row.ghostOf));
@@ -29,6 +31,7 @@
   const receipt = $derived(
     !ghost && row.mailbox === "waiting" ? waitReceipt(row, now) : null,
   );
+  const overdue = $derived(ghost ? null : overdueCue(row));
   const ws = $derived(store.workspace(row.workspaceKey));
   // The host lives in the reader and the tooltip; the row has no room for it.
   const who = $derived(
@@ -50,7 +53,10 @@
     ghost
       ? []
       : ({
-          inbox: ["snooze", "resolve"],
+          inbox: overdue
+            ? ["nudge", "wait", "resolve"]
+            : ["snooze", "resolve"],
+          fyi: ["snooze", "resolve"],
           waiting: ["snooze", "resolve"],
           snoozed: ["to-inbox", "resolve"],
           done: ["reopen"],
@@ -58,6 +64,8 @@
   );
   const QUICK = {
     snooze: { icon: "moon", label: "Snooze" },
+    nudge: { icon: "reply", label: "Nudge" },
+    wait: { icon: "clock", label: "Wait longer" },
     resolve: { icon: "check", label: "Resolve" },
     "to-inbox": { icon: "inboxIn", label: "Move to Inbox" },
     reopen: { icon: "inboxIn", label: "Reopen" },
@@ -78,9 +86,12 @@
   onDestroy(() => clearTimeout(warmTimer));
 
   function quickAction(kind, event) {
-    if (kind === "snooze")
+    if (kind === "snooze" || kind === "wait")
       openMenu("snooze", event.currentTarget, { key: row.key, align: "right" });
-    else if (kind === "resolve") void actions.resolve(row.key);
+    else if (kind === "nudge") {
+      void store.select(row.key);
+      void tick().then(() => focusReply?.());
+    } else if (kind === "resolve") void actions.resolve(row.key);
     else if (kind === "to-inbox") void actions.snooze(null, row.key);
     else if (kind === "reopen") void actions.reopen(row.key);
   }
@@ -127,6 +138,9 @@
             : ''}"
           data-receipt={receipt.kind}
           title={receipt.title}>{receipt.label}</span
+        >{:else if overdue}<span class="sep">·</span><span
+          class="receipt-pill is-compact tone-warn"
+          data-overdue={overdue.reason}>{overdue.text}</span
         >{:else if meta.text}<span class="sep">·</span><span
           class={meta.tone ? `tone-${meta.tone}` : ""}>{meta.text}</span
         >{/if}
@@ -148,7 +162,7 @@
           type="button"
           title={QUICK[kind].label}
           aria-label="{QUICK[kind].label}: {row.subject}"
-          aria-haspopup={kind === "snooze" ? "menu" : undefined}
+          aria-haspopup={kind === "snooze" || kind === "wait" ? "menu" : undefined}
           onclick={(event) => quickAction(kind, event)}
         >
           <Icon name={QUICK[kind].icon} />

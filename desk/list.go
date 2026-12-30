@@ -10,6 +10,8 @@ import (
 	"time"
 )
 
+const overdueSQL = `((follow_up_picked_up_at IS NULL AND follow_up_pickup_due_at<=?) OR follow_up_due_at<=?)`
+
 type cursor struct {
 	At int64
 	ID ThreadID
@@ -17,7 +19,7 @@ type cursor struct {
 }
 
 func (s *scope) List(ctx context.Context, box Mailbox, after string) (Page, error) {
-	p := Page{Counts: map[Mailbox]int{"done": 0, "waiting": 0, "snoozed": 0, "inbox": 0}}
+	p := Page{Counts: map[Mailbox]int{"fyi": 0, "done": 0, "waiting": 0, "snoozed": 0, "inbox": 0}}
 	if !s.human || s.h.ID == "" {
 		return p, Forbidden
 	}
@@ -37,7 +39,7 @@ func (s *scope) List(ctx context.Context, box Mailbox, after string) (Page, erro
 		return p, err
 	}
 	defer tx.Rollback()
-	const bucket = `CASE WHEN closed_at IS NOT NULL THEN 'done' WHEN snoozed_until>? THEN 'snoozed' WHEN turn='needs_human' THEN 'inbox' ELSE 'waiting' END`
+	const bucket = `CASE WHEN closed_at IS NOT NULL THEN 'done' WHEN tell=1 THEN 'fyi' WHEN snoozed_until>? THEN 'snoozed' WHEN turn='needs_human' OR ` + overdueSQL + ` THEN 'inbox' ELSE 'waiting' END`
 	var workspaces []WorkspaceID
 	var keys []cursor
 	for _, w := range s.h.Workspaces {
@@ -45,11 +47,11 @@ func (s *scope) List(ctx context.Context, box Mailbox, after string) (Page, erro
 			continue
 		}
 		workspaces = append(workspaces, w)
-		query := "SELECT last_activity_at,thread_id FROM desk_threads t WHERE workspace_id=? "
+		query := "SELECT last_activity_at,thread_id FROM desk_threads t JOIN desk_asks USING(workspace_id,thread_id) WHERE workspace_id=? "
 		args := []any{w}
 		if box != "all" {
 			query += "AND " + bucket + "=? "
-			args = append(args, now, box)
+			args = append(args, now, now, now, box)
 		}
 		if after != "" {
 			query += "AND last_activity_at<=? AND (last_activity_at<? OR (thread_id,t.workspace_id)>(?,?)) "
@@ -93,6 +95,7 @@ func (s *scope) List(ctx context.Context, box Mailbox, after string) (Page, erro
 		if err != nil {
 			return p, err
 		}
+		t.refresh(time.Unix(0, now))
 		p.Threads = append(p.Threads, t)
 	}
 	return p, nil

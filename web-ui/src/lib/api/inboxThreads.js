@@ -163,6 +163,10 @@ export function createInboxThreadsClient(options = {}) {
     reply(id, body, { signal } = {}) {
       return post(thread(id, "/reply"), body, signal);
     },
+    /** A human note on the thread: no turn change and no wake. */
+    note(id, body, { signal } = {}) {
+      return post(thread(id, "/note"), body, signal);
+    },
     decide(id, body, { signal } = {}) {
       return post(thread(id, "/decide"), body, signal);
     },

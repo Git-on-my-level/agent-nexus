@@ -16,9 +16,17 @@
     openProposal,
     nameClashes,
     presenceOf,
-    repeatsLastReply,
     stampTime,
   } from "$lib/inboxThreadModel.js";
+  import { repeatsLastReply } from "$lib/inboxRepeatReply.js";
+  import { deskReplyMode } from "$lib/inboxDestination.js";
+  import { RETURN_AFTER_OPTIONS } from "$lib/inboxFollowUp.js";
+  import {
+    isNoteMode,
+    returnAfter,
+    setNoteMode,
+    setReturnAfter,
+  } from "$lib/composerMode.svelte.js";
   import { isDeskWorkspace } from "$lib/inboxSources.js";
   import { decisionOptions } from "$lib/inboxDecisionModel.js";
   import { formatShortcut } from "$lib/keyboardHints.js";
@@ -58,10 +66,41 @@
     decisionOptions(openProposal(store.detail?.entries)).length > 0,
   );
   const answering = $derived(isOwnerOnly && hasProposal && !proposalHasOptions);
-  const sendLabel = $derived(
-    answering ? "Answer" : isOwnerOnly && hasProposal ? "Reply" : "Send",
-  );
   const key = $derived(row.key);
+  // On a Desk ask with options: does the agent read replies (`follow_up`),
+  // or only the final decision (`record`)?
+  const replyMode = $derived(
+    isOwnerOnly && hasProposal && proposalHasOptions
+      ? deskReplyMode(row, store.details[row.key]?.detail?.entries)
+      : "",
+  );
+  const followUp = $derived(replyMode === "follow_up");
+  const recordOnly = $derived(replyMode === "record");
+  const noting = $derived(followUp && isNoteMode(key));
+  const sendLabel = $derived(
+    answering
+      ? "Answer"
+      : noting
+        ? "Save note"
+        : followUp
+          ? "Follow up"
+          : recordOnly
+            ? "Save reply"
+            : "Send",
+  );
+  const hint = $derived(
+    answering
+      ? "sends your answer and moves this thread to Done"
+      : noting
+        ? "saves a note without waking the agent"
+        : followUp
+          ? "sends and moves this thread to Waiting"
+          : recordOnly
+            ? "saves your reply and keeps the ask open in Inbox"
+            : isOwnerOnly
+              ? "sends your reply"
+              : "sends and moves this thread to Waiting",
+  );
   const draft = $derived(store.drafts[key] ?? "");
   const to = $derived(store.recipientFor(key));
   const presence = $derived(presenceOf(to));
@@ -184,6 +223,8 @@
   const placeholder = $derived(
     answering
       ? "Answer this ask…"
+      : noting
+        ? "Write a note. It won’t wake the agent…"
       : wakeFailed
         ? `Add more for ${who.name}… (your reply is saved)`
         : hasProposal && (isOwnerOnly || !ui.mobile)
@@ -193,7 +234,9 @@
   // A draft that repeats the reply already in the thread (a restored copy,
   // or a retype after a failed wake) needs an explicit "Send anyway".
   const repeat = $derived(
-    repeatsLastReply(draft, store.details[key]?.detail?.entries),
+    noting
+      ? null
+      : repeatsLastReply(draft, store.details[key]?.detail?.entries),
   );
   const target = $derived(replyDraftTarget(row.workspaceKey, row.thread_id));
 
@@ -320,7 +363,13 @@
       return;
     }
     input?.blur();
-    void actions.reply(key, text);
+    if (noting) void actions.note(key, text);
+    else
+      void actions.reply(
+        key,
+        text,
+        followUp ? { returnAfterSeconds: returnAfter(key) } : undefined,
+      );
   }
 
   function insertAt() {
@@ -350,7 +399,13 @@
       </button>
     {/if}
     <div class="reading-col">
-      <div class="composer" class:is-open={open} bind:this={box}>
+      <div
+        class="composer"
+        class:is-open={open}
+        class:is-note={noting}
+        class:has-long-send={noting || followUp || recordOnly}
+        bind:this={box}
+      >
         {#if reroute}
           <div
             class="composer-notice composer-reroute"
@@ -377,7 +432,51 @@
             rowKey={key}
             workspaceKey={row.workspaceKey}
           />{/if}
-        {#if checkIn && isOwnerOnly}
+        {#if recordOnly}
+          <div class="composer-notice" role="note" data-reply-notice>
+            <Icon name="info" />
+            <p>
+              This integration only reads final decisions — replies stay as
+              notes in Inbox.
+            </p>
+          </div>
+        {:else if followUp}
+          <div class="composer-modes" data-reply-modes>
+            <div class="composer-mode" role="group" aria-label="Send as">
+              <button
+                type="button"
+                aria-pressed={!noting}
+                title="Asks the agent and moves this thread to Waiting"
+                onclick={() => setNoteMode(key, false)}>Follow-up</button
+              >
+              <button
+                type="button"
+                aria-pressed={noting}
+                title="Stays on the thread. The agent is not woken."
+                onclick={() => setNoteMode(key, true)}>Note</button
+              >
+            </div>
+            {#if noting}
+              <span class="composer-modes-text"
+                >Stays on this thread. The agent isn’t woken.</span
+              >
+            {:else}
+              <label class="composer-return">
+                <span>Return if no reply in</span>
+                <select
+                  value={returnAfter(key)}
+                  onchange={(event) =>
+                    setReturnAfter(key, Number(event.currentTarget.value))}
+                >
+                  {#each RETURN_AFTER_OPTIONS as o (o.seconds)}
+                    <option value={o.seconds}>{o.label}</option>
+                  {/each}
+                </select>
+              </label>
+            {/if}
+          </div>
+        {/if}
+        {#if checkIn && isOwnerOnly && !recordOnly && !noting}
           <div class="composer-notice" role="status">
             <Icon name="clock" />
             <p>
@@ -386,7 +485,7 @@
                 : "reply"} at its next check-in.
             </p>
           </div>
-        {:else if checkIn}
+        {:else if checkIn && !isOwnerOnly}
           <div class="composer-notice" role="status">
             <Icon name="clock" />
             <p>
@@ -468,7 +567,7 @@
             name="reply"
             rows="1"
             {placeholder}
-            aria-label={answering ? "Answer" : "Reply"}
+            aria-label={answering ? "Answer" : noting ? "Note" : "Reply"}
             autocomplete="off"
             value={draft}
             use:durableDraft={target}
@@ -487,9 +586,7 @@
             >{/if}
           <span class="composer-hint"
             ><kbd>{sendKeys}</kbd>
-            {isOwnerOnly && hasProposal && proposalHasOptions
-              ? "sends a reply and keeps the ask open"
-              : "sends and moves this thread to Waiting"}</span
+            {hint}</span
           >
         </div>
         {#if dest.label}

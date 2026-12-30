@@ -1,11 +1,7 @@
 // One lane per reader and thread. A lost response retains the journal record
 // and blocks later intents until the original request has a definite outcome.
-import {
-  agentHostLabel,
-  agentName,
-  rowKey,
-  splitRowKey,
-} from "./inboxThreadModel.js";
+import { movedCopy } from "./inboxDestination.js";
+import { rowKey, splitRowKey } from "./inboxThreadModel.js";
 import { newRequestKey, sendWithRetry } from "./inboxThreadSend.js";
 import { autoRetryMaxAgeMs } from "./replayPolicy.js";
 
@@ -49,10 +45,16 @@ export function createInboxTransitions(store) {
 
   function confirm(job, detail, feedback) {
     const { key, action } = job;
-    const { done, inverse } = feedback;
+    const { inverse } = feedback;
     const here = store.selectedKey === key;
     const from = store.rowByKey(key)?.mailbox;
     const to = detail.thread.mailbox;
+    // Core may return the thread to another mailbox (Waiting, FYI) than the
+    // one this change usually leads to.
+    const done =
+      to === feedback.patch.mailbox
+        ? feedback.done
+        : movedCopy(to, detail.thread);
     if (here && to !== store.mailbox) store.holdGhost(key, to);
     store.patchCounts(key, from, to);
     store.applyMutation(key, detail);

@@ -4,6 +4,8 @@
   import MarkdownRenderer from "$lib/components/MarkdownRenderer.svelte";
   import HostTag from "$lib/components/page/HostTag.svelte";
   import { parseAgentIdentity } from "$lib/agentIdentity.js";
+  import { formatAbsoluteDateTime } from "$lib/time/format.js";
+  import { upcomingLabel } from "$lib/time/inboxTime.js";
   import { followThroughNotice } from "$lib/inboxFollowThrough.js";
   import {
     decisionNote,
@@ -21,10 +23,13 @@
   } from "$lib/inboxThreadModel.js";
   import {
     HANDOFF_ACTION,
+    chosenOptionIndex,
     decisionOptions,
+    expiryOf,
     isCoreAction,
     loopFacts,
     otherPaths,
+    reversibilityPill,
     withdrawnReason,
   } from "$lib/inboxDecisionModel.js";
   import DecisionBanner from "./DecisionBanner.svelte";
@@ -93,8 +98,11 @@
     held !== undefined
       ? held
       : decision
-        ? options.findIndex((o) => o.label === decision.chosen_text)
+        ? chosenOptionIndex(options, decision)
         : -1,
+  );
+  const expiry = $derived(
+    open ? expiryOf(entry, store.rowByKey(rowKey), now) : null,
   );
   const sealing = $derived(store.justPicked === entry.id);
   // Before the click, say when no live agent will act on the answer.
@@ -264,6 +272,26 @@
         >
       </p>
     {/if}
+    {#if expiry?.expired}
+      <p class="decision-expired" role="note" data-ask-expired>
+        <Icon name="alert" /><span
+          ><b
+            >Expired{#if expiry.at}{" "}<time
+                datetime={expiry.at}
+                title={formatAbsoluteDateTime(expiry.at)}
+                >{stampTime(expiry.at, now)}</time
+              >{/if} — not approved.</b
+          > No answer was recorded, and the agent may have moved on. You can still
+          answer.</span
+        >
+      </p>
+    {:else if expiry}
+      <p class="decision-standing" data-ask-expires>
+        <Icon name="clock" /><span title={formatAbsoluteDateTime(expiry.at)}
+          >Expires {upcomingLabel(Date.parse(expiry.at), now)}</span
+        >
+      </p>
+    {/if}
     {#if options.length}
       <div
         class="decision-options"
@@ -276,6 +304,7 @@
         {#each options as o, i (i)}
           {@const chosen = chosenIndex === i}
           {@const decided = !open}
+          {@const reversibility = reversibilityPill(o)}
           <button
             class="decision-option"
             class:is-recommended={o.recommended && !decided}
@@ -302,6 +331,10 @@
                 >{o.label}{#if o.recommended && !decided}<span
                     class="option-recommended"
                     ><Icon name="check" />Recommended</span
+                  >{/if}{#if reversibility && !decided}<span
+                    class="option-reversibility"
+                    class:tone-danger={reversibility.tone === "danger"}
+                    data-option-reversibility>{reversibility.text}</span
                   >{/if}</span
               >
               {#if o.detail}<span class="option-detail">{o.detail}</span>{/if}

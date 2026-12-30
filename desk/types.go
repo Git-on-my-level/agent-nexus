@@ -30,32 +30,57 @@ const (
 	Failed       DeliveryState = "failed"
 )
 
-type Option struct {
+type EvidenceItem struct {
 	Label string `json:"label"`
 	Value string `json:"value"`
 }
+type LintFinding struct {
+	Code    string `json:"code"`
+	Field   string `json:"field"`
+	Message string `json:"message"`
+	Fix     string `json:"fix"`
+}
+type Option struct {
+	ID            string `json:"id,omitempty"`
+	Recommended   bool   `json:"recommended,omitempty"`
+	Consequence   string `json:"consequence,omitempty"`
+	Reversibility string `json:"reversibility,omitempty"`
+	Label         string `json:"label"`
+	Value         string `json:"value"`
+}
 type Ask struct {
-	Key            string       `json:"idempotency_key"`
-	Title          string       `json:"title"`
-	Body           string       `json:"body"`
-	Subject        SubjectRef   `json:"subject_ref"`
-	Situation      string       `json:"situation"`
-	Impact         string       `json:"impact"`
-	Approval       bool         `json:"approval"`
-	Recommendation string       `json:"recommendation"`
-	Why            string       `json:"why"`
-	Options        []Option     `json:"options"`
-	Links          []ReviewLink `json:"review_links"`
-	Webhook        string       `json:"webhook_url,omitempty"`
+	explicitOptions []Option
+	SupportsReplies bool            `json:"supports_replies,omitempty"`
+	IfNoAnswer      string          `json:"if_no_answer,omitempty"`
+	ExpiresAt       *time.Time      `json:"expires_at,omitempty"`
+	Supersedes      ThreadID        `json:"supersedes,omitempty"`
+	RequestState    json.RawMessage `json:"request_state,omitempty"`
+	Evidence        []EvidenceItem  `json:"evidence,omitempty"`
+	LintWarnings    []LintFinding   `json:"lint_warnings,omitempty"`
+	Key             string          `json:"idempotency_key"`
+	Title           string          `json:"title"`
+	Body            string          `json:"body"`
+	Subject         SubjectRef      `json:"subject_ref"`
+	Situation       string          `json:"situation"`
+	Impact          string          `json:"impact"`
+	Approval        bool            `json:"approval"`
+	Recommendation  string          `json:"recommendation"`
+	Why             string          `json:"why"`
+	Options         []Option        `json:"options"`
+	Links           []ReviewLink    `json:"review_links"`
+	Webhook         string          `json:"webhook_url,omitempty"`
 }
 type Answer struct {
-	Text      string    `json:"response_text"`
-	Assurance Assurance `json:"assurance"`
-	Evidence  string    `json:"evidence,omitempty"`
-	Relayer   AgentID   `json:"relayer,omitempty"`
-	Witness   AgentID   `json:"witness,omitempty"`
-	Human     HumanID   `json:"human,omitempty"`
-	At        time.Time `json:"created_at"`
+	OptionID         string    `json:"option_id,omitempty"`
+	Comment          string    `json:"comment,omitempty"`
+	ProposalRevision int64     `json:"proposal_revision"`
+	Text             string    `json:"response_text"`
+	Assurance        Assurance `json:"assurance"`
+	Evidence         string    `json:"evidence,omitempty"`
+	Relayer          AgentID   `json:"relayer,omitempty"`
+	Witness          AgentID   `json:"witness,omitempty"`
+	Human            HumanID   `json:"human,omitempty"`
+	At               time.Time `json:"created_at"`
 }
 type Entry struct {
 	Kind  string        `json:"kind"`
@@ -75,27 +100,46 @@ type Receipt struct {
 }
 type Thread struct {
 	Receipt
-	Agent        AgentID    `json:"agent_id"`
-	Ask          Ask        `json:"ask"`
-	Version      int64      `json:"version"`
-	Turn         string     `json:"turn"`
-	ClosedAt     *time.Time `json:"closed_at"`
-	SnoozedUntil *time.Time `json:"snoozed_until"`
-	Last         Entry      `json:"last"`
-	Answers      []Answer   `json:"answers,omitempty"`
-	Entries      []Entry    `json:"entries,omitempty"`
+	ProposalRevision             int64      `json:"proposal_revision"`
+	SupportsReplies              bool       `json:"supports_replies"`
+	FollowUpPickupDueAt          *time.Time `json:"follow_up_pickup_due_at"`
+	FollowUpDueAt                *time.Time `json:"follow_up_due_at"`
+	FollowUpPickedUpAt           *time.Time `json:"follow_up_picked_up_at"`
+	CloseReason                  string     `json:"close_reason,omitempty"`
+	OverdueReason                string     `json:"overdue_reason,omitempty"`
+	Expired                      bool       `json:"expired"`
+	followUpVersion, answerFloor int64
+	hasAnswer                    bool
+	lastUsed                     *time.Time
+	webhookOnline                bool
+	decisions                    map[int64]Answer
+	Agent                        AgentID    `json:"agent_id"`
+	Ask                          Ask        `json:"ask"`
+	Version                      int64      `json:"version"`
+	Turn                         string     `json:"turn"`
+	ClosedAt                     *time.Time `json:"closed_at"`
+	SnoozedUntil                 *time.Time `json:"snoozed_until"`
+	Last                         Entry      `json:"last"`
+	Answers                      []Answer   `json:"answers,omitempty"`
+	Entries                      []Entry    `json:"entries,omitempty"`
 }
 type Event struct {
-	RequestKey     string
-	requestBody    map[string]json.RawMessage
-	Kind           string
-	Actor          Principal
-	At             time.Time
-	Ask            Ask
-	Receipt        Receipt
-	Body, Evidence string
-	Until          time.Time
-	Version        int64
+	OptionID, Comment  string
+	ProposalRevision   int64
+	SupportsReplies    *bool
+	ReturnAfterSeconds *int64
+	revision           *revision
+	system, validated  bool
+	RequestKey         string
+	requestBody        map[string]json.RawMessage
+	Kind               string
+	Actor              Principal
+	At                 time.Time
+	Ask                Ask
+	Receipt            Receipt
+	Body, Evidence     string
+	Until              time.Time
+	Version            int64
 }
 type Effect struct {
 	Kind   string  `json:"kind"`
@@ -103,6 +147,11 @@ type Effect struct {
 	Entry  Entry   `json:"entry"`
 }
 type OutboxEvent struct {
+	Seq              int64           `json:"seq"`
+	Version          int64           `json:"version"`
+	ProposalRevision int64           `json:"proposal_revision"`
+	RequestState     json.RawMessage `json:"request_state,omitempty"`
+	CreatedAt        time.Time       `json:"created_at"`
 	Receipt
 	Effect
 	DeliveryID string    `json:"delivery_id"`

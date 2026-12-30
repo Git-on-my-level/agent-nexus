@@ -12,6 +12,7 @@ import {
   shortHost,
 } from "./agentIdentity.js";
 import { headline } from "./headline.js";
+import { followUpState, overdueCue } from "./inboxFollowUp.js";
 import { mootNotice } from "./inboxMoot.js";
 import {
   bylineTime,
@@ -32,11 +33,12 @@ export const MAILBOX_META = {
     icon: "clock",
     empty: "Nothing is waiting on an agent.",
   },
+  fyi: { label: "FYI", icon: "info", empty: "No FYI updates." },
   snoozed: { label: "Snoozed", icon: "moon", empty: "Nothing is snoozed." },
   done: { label: "Done", icon: "done", empty: "Nothing resolved yet." },
 };
 
-export const MAILBOX_ORDER = ["inbox", "waiting", "snoozed", "done"];
+export const MAILBOX_ORDER = ["inbox", "waiting", "fyi", "snoozed", "done"];
 
 export const PRESENCE = {
   online: { dot: "is-accent", label: "online" },
@@ -51,6 +53,7 @@ export const PRESENCE = {
 export const EMPTY_COUNTS = Object.freeze({
   inbox: 0,
   waiting: 0,
+  fyi: 0,
   snoozed: 0,
   done: 0,
   waiting_active: 0,
@@ -196,10 +199,11 @@ function noRetryCopy(owner, name) {
  * refetch. "Working" is claimed only for a run attributed to this thread's
  * wake (claimed, with a `stale_at`); any other live run is "busy elsewhere".
  * A state the UI cannot read is "Status unavailable", never "Delivered".
- * @returns {{ dot: string, row: string, head: string, tone: string, since: number, retry?: string, noRetry?: string, waking?: boolean, elsewhere?: boolean, unavailable?: boolean, saved?: boolean, retryHint?: string, reason?: string, code?: string, host?: string, failedAt?: string }}
+ * @returns {{ dot: string, row: string, head: string, tone: string, since: number, retry?: string, noRetry?: string, waking?: boolean, elsewhere?: boolean, unavailable?: boolean, followUp?: "picked_up" | "sent", saved?: boolean, retryHint?: string, reason?: string, code?: string, host?: string, failedAt?: string }}
  */
 export function waitState(thread, now = Date.now()) {
   const owner = thread?.owner_agent;
+  const online = ["online", "online_webhook"].includes(owner?.wake_state);
   const delivery = thread?.delivery ?? {};
   const name = agentLabel(owner);
   const host = text(delivery.target_host || owner?.host);
@@ -259,7 +263,17 @@ export function waitState(thread, now = Date.now()) {
     };
   }
   if (state === "failed") return failedWait(delivery, owner, name, host);
-  if (wake === "requested" && owner?.wake_state === "online")
+  const followUp = followUpState(thread);
+  if (followUp === "picked_up")
+    return {
+      dot: "is-ring",
+      row: "picked up",
+      head: `${name} picked up your reply`,
+      tone: "",
+      since: 0,
+      followUp,
+    };
+  if (wake === "requested" && online)
     return {
       dot: "is-live",
       row: "waking",
@@ -288,6 +302,16 @@ export function waitState(thread, now = Date.now()) {
       tone: "danger",
       since: 0,
     };
+  // A live agent is not a delivery: core stamps the pickup itself.
+  if (followUp === "sent" && !state)
+    return {
+      dot: "is-ring",
+      row: "not picked up yet",
+      head: `Waiting for ${name} to pick it up`,
+      tone: "",
+      since: 0,
+      followUp,
+    };
   if (state === "queued")
     return {
       dot: "is-ring",
@@ -296,7 +320,7 @@ export function waitState(thread, now = Date.now()) {
       tone: "",
       since: 0,
     };
-  if (state === "delivered" || (!state && owner?.wake_state === "online"))
+  if (state === "delivered" || (!state && online))
     return {
       dot: "is-ring",
       row: "delivered",
@@ -379,6 +403,9 @@ export function agentChoiceLabel(
 
 /** The single highest-priority cue for an Inbox row, or null. */
 export function rowCue(thread, now = Date.now()) {
+  const overdue = overdueCue(thread);
+  if (overdue) return { text: overdue.text, tone: "warn" };
+  if (thread?.expired) return { text: "expired", tone: "warn" };
   if (thread?.owner_agent?.wake_state === "offline")
     return { text: "bridge offline", tone: "danger" };
   const due = deadlineCue(thread?.decide_by, now);
@@ -412,6 +439,8 @@ export function rowMeta(thread, now = Date.now()) {
         dot: "",
       };
     }
+    case "fyi":
+      return { text: "", tone: "", dot: thread.unread ? "is-accent" : "" };
     case "done":
       return { text: "resolved", tone: "", dot: "" };
     default: {
@@ -512,7 +541,11 @@ export function sameTurn(message, proposal) {
 
 export function proposalVerb(entry) {
   if (text(entry?.superseded_by)) return "proposed";
-  if (Number(entry?.revision) > 1) return "revised the proposal";
+  // A Desk card keeps its original time; its `revise` entry says when it changed.
+  if (Number(entry?.proposal_revision) > 1 && isOpenProposal(entry))
+    return "needs your call · revised";
+  if (!entry?.proposal_revision && Number(entry?.revision) > 1)
+    return "revised the proposal";
   return isOpenProposal(entry) ? "needs your call" : "asked";
 }
 
@@ -712,24 +745,6 @@ export function echoesSubject(heading, subject) {
   return Boolean(want) && plain(heading) === want;
 }
 
-/** In-place confirmation after a reply or pick lands. */
-export function deliveredCopy(agent, peers = null) {
-  const name = parseAgentIdentity(agent ?? {}).name;
-  const host = agentHostLabel(agent, peers);
-  const on = host ? ` on ${host}` : "";
-  if (agent?.wake_state === "offline")
-    return {
-      text: `Queued for ${name} until ${host || "its bridge"} reconnects. Moved to Waiting.`,
-      tone: "warn",
-    };
-  if (agent?.wake_state === "answer_only")
-    return {
-      text: `Delivered to ${name}${on}, who answers on the next check-in. Moved to Waiting.`,
-      tone: "",
-    };
-  return { text: `Sent to ${name}${on}. Moved to Waiting.`, tone: "" };
-}
-
 /**
  * A workspace's state word and tooltip for the rail, as its source reports
  * them (`state_label`, `state_title`). A cached read with no word of its own
@@ -766,33 +781,4 @@ export function splitRowKey(key) {
   return i < 0
     ? { workspaceKey: "", threadId: s }
     : { workspaceKey: s.slice(0, i), threadId: s.slice(i + 1) };
-}
-
-/** The reader's last persisted message in a thread's entries, or null. */
-export function lastHumanMessage(entries) {
-  const list = entries ?? [];
-  for (let i = list.length - 1; i >= 0; i -= 1) {
-    const e = list[i];
-    if (e?.kind === "message" && e.actor?.kind === "human") return e;
-  }
-  return null;
-}
-
-/**
- * The persisted reply `draft` would post again word for word, or null. A
- * restored or re-typed draft that matches is almost always a double post.
- * Stops at any intervening agent message so a legitimate repeated short
- * reply in a later turn (e.g. "ok" after the agent answered) is not blocked.
- */
-export function repeatsLastReply(draft, entries) {
-  const want = text(draft);
-  if (!want) return null;
-  const list = entries ?? [];
-  for (let i = list.length - 1; i >= 0; i -= 1) {
-    const e = list[i];
-    if (e?.kind !== "message") continue;
-    if (e.actor?.kind !== "human") return null;
-    return text(e.body) === want ? e : null;
-  }
-  return null;
 }

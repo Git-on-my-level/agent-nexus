@@ -17,6 +17,7 @@ export const UNDO_WINDOW_MS = 4000;
 export const SEND_POLICY = Object.freeze({
   decide: Object.freeze({ holdMs: 0 }),
   reply: Object.freeze({ holdMs: UNDO_WINDOW_MS }),
+  note: Object.freeze({ holdMs: UNDO_WINDOW_MS }),
 });
 
 /** Unknown actions keep the Undo window: holding is the safe default. */

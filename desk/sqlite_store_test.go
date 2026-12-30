@@ -153,7 +153,7 @@ func TestReopenRebuildsRelayMailbox(t *testing.T) {
 		}
 	}
 	// Simulate a pre-migration database.
-	if _, err := s.db.Exec("DROP TABLE desk_migrations; UPDATE desk_threads SET turn='needs_agent'"); err != nil {
+	if _, err := s.db.Exec("DELETE FROM desk_migrations WHERE name='direct-answer-turn'; UPDATE desk_threads SET turn='needs_agent'"); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {
@@ -165,7 +165,7 @@ func TestReopenRebuildsRelayMailbox(t *testing.T) {
 	}
 	defer reopened.Close()
 	page, err := reopened.ForHuman("h", []WorkspaceID{"w"}).List(ctx, "inbox", "")
-	if err != nil || len(page.Threads) != 1 || page.Threads[0].Ask.Key != "relay" || page.Counts["waiting"] != 2 {
+	if err != nil || len(page.Threads) != 1 || page.Threads[0].Ask.Key != "relay" || page.Counts["done"] != 1 || page.Counts["fyi"] != 1 || page.Counts["waiting"] != 0 {
 		t.Fatal(page, err)
 	}
 }

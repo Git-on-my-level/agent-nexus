@@ -1,10 +1,11 @@
 /**
  * Writes for the threaded Inbox. Rules from the product charter:
  *
- * - Reply and Pick never auto-advance and never resolve. The thread stays on
- *   screen, a banner confirms in place ("Sent to claude on dev-box. Moved to
- *   Waiting.") with Undo, Mark resolved and Next, and the row stays in the
- *   list marked "moved to Waiting" until the reader moves on.
+ * - Reply and Pick never auto-advance. The thread stays on screen and a
+ *   banner confirms in place, naming the mailbox core returned, with Mark
+ *   resolved and Next. A row that moved stays in the list, marked, until the
+ *   reader moves on. A move is shown early only where the contract
+ *   guarantees it (`inboxDestination.js`).
  * - Reply, Pick, Compose and Fork are written to the send journal before
  *   they leave and sent with their original `request_key` until core
  *   answers. A reply is held for a short Undo window first; a pick is an
@@ -13,7 +14,6 @@
  */
 import {
   agentName,
-  deliveredCopy,
   mentionedAgentIds,
   rowKey,
   splitRowKey,
@@ -25,6 +25,14 @@ import {
   decisionOptions,
   isCoreAction,
 } from "./inboxDecisionModel.js";
+import {
+  decideDestination,
+  movedCopy,
+  replyDestination,
+  sentCopy,
+} from "./inboxDestination.js";
+import { isDeskWorkspace } from "./inboxSources.js";
+import { setNoteMode } from "./composerMode.svelte.js";
 import { compactHostLabels } from "./agentIdentity.js";
 import { delay, newRequestKey, sendWithRetry } from "./inboxThreadSend.js";
 import { autoRetryMaxAgeMs } from "./replayPolicy.js";
@@ -33,10 +41,6 @@ import { createInboxTransitions } from "./inboxTransitions.js";
 import { UNDO_WINDOW_MS, bannerFor, holdMsFor } from "./inboxSendPolicy.js";
 
 export { UNDO_WINDOW_MS };
-const SENT_PATCH = Object.freeze({
-  mailbox: "waiting",
-  turn: "waiting_on_agent",
-});
 
 /** @param {import("./inboxThreadsStore.svelte.js").InboxThreadsStore} store */
 export function createInboxActions(store) {
@@ -80,7 +84,7 @@ export function createInboxActions(store) {
   /**
    * Journal, hold for Undo when the policy says so, then send. Returns the
    * confirmed detail or null.
-   * @param {{ key: string, action: string, body: any, text: string, proposalId?: string, restoreDraft?: string, copy?: { holding: string, done: string } | null, send: (body: any) => Promise<any> }} job
+   * @param {{ key: string, action: string, body: any, text: string, proposalId?: string, optimistic?: any, restoreDraft?: string, copy?: { holding: string, done: string } | null, send: (body: any) => Promise<any> }} job
    */
   async function heldSend(job) {
     const { workspaceKey, threadId } = splitRowKey(job.key);
@@ -134,10 +138,9 @@ export function createInboxActions(store) {
         expired: false,
         state: holdMs > 0 ? "holding" : "sending",
         action: job.action,
-        // A reply or pick to an agent moves the thread to Waiting. The list
-        // and counts show that from now until it is undone or fails; a core
-        // action's destination is core's to decide, so it is not guessed.
-        optimistic: job.copy ? null : SENT_PATCH,
+        // The list and counts show this move from now until it is undone or
+        // fails. A core action's destination is not guessed.
+        optimistic: job.optimistic ?? null,
         target,
         scope,
       },
@@ -146,7 +149,11 @@ export function createInboxActions(store) {
     const notice = {
       key: job.key,
       proposalId: job.proposalId ?? "",
-      text: job.copy?.holding ?? `Sending to ${agentName(recipient)}…`,
+      text:
+        job.copy?.holding ??
+        (job.action === "note"
+          ? "Saving note…"
+          : `Sending to ${agentName(recipient)}…`),
     };
     // A decision leaves at once: no hold, so there is no Undo to offer.
     if (holdMs <= 0) {
@@ -183,19 +190,33 @@ export function createInboxActions(store) {
       const key = detail?.thread?.thread_id
         ? rowKey(splitRowKey(job.key).workspaceKey, detail.thread.thread_id)
         : job.key;
-      const moved = detail?.thread?.mailbox ?? "waiting";
-      if (key === store.selectedKey && moved !== store.mailbox)
+      const moved = detail?.thread?.mailbox ?? fromMailbox;
+      if (detail && key === store.selectedKey && moved !== store.mailbox)
         store.holdGhost(key, moved);
       if (detail) {
         store.patchCounts(key, fromMailbox, moved);
         store.applyMutation(key, detail);
       }
       const copy = job.copy
-        ? { text: job.copy.done, tone: "" }
-        : deliveredCopy(
-            store.recipientFor(key) ?? detail?.thread?.owner_agent,
-            compactHostLabels(store.agentsFor?.(splitRowKey(key).workspaceKey)),
-          );
+        ? {
+            text:
+              moved === "done" || !detail
+                ? job.copy.done
+                : job.copy.done.replace(
+                    "Moved to Done.",
+                    movedCopy(moved, detail.thread),
+                  ),
+            tone: "",
+          }
+        : sentCopy({
+            action: job.action,
+            from: fromMailbox,
+            thread: detail?.thread,
+            agent: store.recipientFor(key) ?? detail?.thread?.owner_agent,
+            peers: compactHostLabels(
+              store.agentsFor?.(splitRowKey(key).workspaceKey),
+            ),
+          });
       store.banner = bannerFor("sent", {
         key,
         proposalId: job.proposalId,
@@ -208,6 +229,8 @@ export function createInboxActions(store) {
       return detail;
     } catch (error) {
       if (epoch !== store.epoch) return null;
+      if (job.action === "decide" && error?.status === 409)
+        return await reviewChanged(job, { id, target, scope });
       const uncertain = Boolean(error?.uncertain);
       updatePending(job.key, id, {
         state: "failed",
@@ -232,6 +255,30 @@ export function createInboxActions(store) {
     }
   }
 
+  /**
+   * The proposal changed under a pick. Retrying the same revision can only
+   * fail again, so drop the pick, keep the comment as a draft and reload.
+   */
+  async function reviewChanged(job, { id, target, scope }) {
+    await store.journal.confirm(scope, target).catch(() => {});
+    dropPending(job.key, id);
+    if (job.proposalId) clearPick(job.proposalId);
+    if (job.body.note && !store.drafts[job.key])
+      putDraftBack(job.key, scope, job.body.note);
+    store.banner = bannerFor("failed", {
+      key: job.key,
+      text: "This ask changed before your choice arrived, so your choice was not recorded. Review it and choose again.",
+    });
+    void store.loadDetail(job.key, { quiet: true });
+    return null;
+  }
+
+  function putDraftBack(key, scope, draft) {
+    store.setDraft(key, draft);
+    const { workspaceKey, threadId } = splitRowKey(key);
+    void store.journal.restoreReplyDraft?.(scope, workspaceKey, threadId, draft);
+  }
+
   /** Undo during the hold window, or the inverse of the last state change. */
   async function undo(key) {
     const explicit = key !== undefined;
@@ -244,14 +291,8 @@ export function createInboxActions(store) {
       dropPending(targetKey, held.id);
       if (held.job.proposalId) clearPick(held.job.proposalId);
       if (held.job.restoreDraft) {
-        store.setDraft(targetKey, held.job.restoreDraft);
-        const { workspaceKey, threadId } = splitRowKey(targetKey);
-        void store.journal.restoreReplyDraft?.(
-          held.scope,
-          workspaceKey,
-          threadId,
-          held.job.restoreDraft,
-        );
+        putDraftBack(targetKey, held.scope, held.job.restoreDraft);
+        if (held.job.action === "note") setNoteMode(targetKey, true);
       }
       store.banner = null;
       return;
@@ -270,7 +311,8 @@ export function createInboxActions(store) {
     if (typeof inverse === "function") await inverse();
   }
 
-  function reply(key, text) {
+  /** @param {{ returnAfterSeconds?: number }} [options] Desk follow-ups only */
+  function reply(key, text, { returnAfterSeconds } = {}) {
     const body = String(text ?? "").trim();
     if (!body) return Promise.resolve(null);
     const { workspaceKey, threadId } = splitRowKey(key);
@@ -290,11 +332,19 @@ export function createInboxActions(store) {
         to?.id,
       ),
       notify_mode: "original",
+      ...(returnAfterSeconds
+        ? { return_after_seconds: returnAfterSeconds }
+        : {}),
       request_key: newRequestKey(),
     };
     return heldSend({
       key,
       action: "reply",
+      optimistic: replyDestination({
+        desk: isDeskWorkspace(store, workspaceKey),
+        row: store.rowByKey(key),
+        entries: store.details[key]?.detail?.entries,
+      }),
       body: payload,
       text: body,
       restoreDraft: body,
@@ -304,12 +354,32 @@ export function createInboxActions(store) {
     });
   }
 
+  /** Keep a note on the thread. It never moves the thread or wakes anyone. */
+  function note(key, text) {
+    const body = String(text ?? "").trim();
+    if (!body) return Promise.resolve(null);
+    const { threadId } = splitRowKey(key);
+    return heldSend({
+      key,
+      action: "note",
+      body: { body, request_key: newRequestKey() },
+      text: body,
+      restoreDraft: body,
+      clearsDraft: true,
+      onJournaled: () => {
+        store.setDraft(key, "");
+        setNoteMode(key, false);
+      },
+      send: (b) => store.clientFor(key).note(threadId, b),
+    });
+  }
+
   /**
    * Choose option `index` of `proposal`. The typed option (action, outcome)
    * comes from the entry itself, so a number-key pick and a click send the
    * same body. A hand-off needs an agent: without one the picker opens.
    */
-  function pick(key, proposal, index, given, note = "", extra = {}) {
+  function pick(key, proposal, index, given, comment = "", extra = {}) {
     if (!proposal?.inbox_item_id || store.picks[proposal.id] !== undefined)
       return Promise.resolve(null);
     const option =
@@ -329,7 +399,7 @@ export function createInboxActions(store) {
       return Promise.resolve(null);
     }
     store.handoffAsk = "";
-    const { threadId } = splitRowKey(key);
+    const { workspaceKey, threadId } = splitRowKey(key);
     const core = isCoreAction(proposal);
     const to = core ? null : store.recipientFor(key);
     store.picks = { ...store.picks, [proposal.id]: index };
@@ -337,7 +407,7 @@ export function createInboxActions(store) {
     setTimeout(() => {
       if (store.justPicked === proposal.id) store.justPicked = "";
     }, 1100);
-    const text = String(note ?? "").trim();
+    const text = String(comment ?? "").trim();
     const copy = core
       ? coreActionCopy(option, String(extra?.handoffName ?? ""))
       : null;
@@ -349,6 +419,9 @@ export function createInboxActions(store) {
       restoreDraft: text,
       clearsDraft: Boolean(text),
       copy,
+      optimistic: core
+        ? null
+        : decideDestination({ desk: isDeskWorkspace(store, workspaceKey) }),
       onJournaled: () => {
         if (text) store.setDraft(key, "");
       },
@@ -356,6 +429,9 @@ export function createInboxActions(store) {
         note: text,
         toActorId: to?.id ?? "",
         handoffActorId,
+        // The revision on screen; the list row may already be newer.
+        proposalRevision:
+          store.details[key]?.detail?.thread?.proposal_revision,
         requestKey: newRequestKey(),
       }),
       send: (b) => store.clientFor(key).decide(threadId, b),
@@ -383,6 +459,7 @@ export function createInboxActions(store) {
     if (!client) return null;
     const send = {
       reply: (b) => client.reply(threadId, b),
+      note: (b) => client.note(threadId, b),
       decide: (b) => client.decide(threadId, b),
     }[item.action];
     if (!send) return null;
@@ -467,7 +544,8 @@ export function createInboxActions(store) {
     const item = (store.pending[key] ?? []).find((p) => p.id === id);
     // An uncertain send may already have landed. Editing would drop its
     // request_key, and the edited resend could post it a second time.
-    if (!item || item.action !== "reply" || item.uncertain) return;
+    if (!item || !["reply", "note"].includes(item.action) || item.uncertain)
+      return;
     if (store.drafts[key] && store.drafts[key] !== item.body) {
       store.showToast("Save your current draft before editing this reply.");
       return;
@@ -490,6 +568,7 @@ export function createInboxActions(store) {
       if (store.disposed || store.drafts[key]) return;
     }
     store.setDraft(key, item.body);
+    setNoteMode(key, item.action === "note");
     void store.journal.confirm(item.scope, item.target).catch(() => {});
     dropPending(key, id);
     store.banner = null;
@@ -544,6 +623,7 @@ export function createInboxActions(store) {
         }
         const send = {
           reply: (b) => ws.client.reply(t, b),
+          note: (b) => ws.client.note(t, b),
           decide: (b) => ws.client.decide(t, b),
         }[rec.action];
         if (!send) continue;
@@ -619,6 +699,7 @@ export function createInboxActions(store) {
 
   return {
     reply,
+    note,
     pick,
     undo,
     retry,

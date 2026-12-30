@@ -7,12 +7,15 @@
   import { mootNotice } from "$lib/inboxMoot.js";
   import { openProposal } from "$lib/inboxThreadModel.js";
   import { decisionOptions } from "$lib/inboxDecisionModel.js";
+  import { setNoteMode } from "$lib/composerMode.svelte.js";
   import {
     pinnedScrollTop,
     scrollPaddingFor,
     timelineClearance,
   } from "$lib/inboxComposerLayout.js";
+  import { overdueCue } from "$lib/inboxFollowUp.js";
   import InboxZero from "./InboxZero.svelte";
+  import OverdueNotice from "./OverdueNotice.svelte";
   import ThreadComposer from "./ThreadComposer.svelte";
   import ThreadHeader from "./ThreadHeader.svelte";
   import ThreadTimeline from "./ThreadTimeline.svelte";
@@ -34,6 +37,8 @@
   const moot = $derived(
     row?.mailbox === "done" ? null : mootNotice(detail?.thread ?? row),
   );
+  // A follow-up core returned because the agent did not answer in time.
+  const overdue = $derived(overdueCue(row));
   // A cached (slow, starting) workspace: say why the thread takes a while.
   const slowWorkspace = $derived(
     Boolean(row) &&
@@ -128,18 +133,18 @@
     }
   });
 
-  export function focusAnswer() {
+  export function focusAnswer(options) {
     const option = scroller?.querySelector(
       '.decision-options [role="radio"]:not(:disabled)',
     );
-    (option ?? composerInput)?.focus();
+    (option ?? composerInput)?.focus(options);
   }
 
   export function jumpToDecision() {
     const reduced = globalThis.matchMedia?.(
       "(prefers-reduced-motion: reduce)",
     ).matches;
-    optionsEl?.scrollIntoView({
+    optionsEl?.scrollIntoView?.({
       block: "center",
       behavior: reduced ? "auto" : "smooth",
     });
@@ -191,6 +196,21 @@
           <HeadlineText h={title} />
         </h1>
         <ThreadHeader {row} {now} variant="status" />
+        {#if overdue}
+          <OverdueNotice
+            {row}
+            {overdue}
+            canDecide={awaitingPick && ui.optionCount > 0}
+            onNudge={() => {
+              setNoteMode(row.key, false);
+              composerInput?.focus();
+            }}
+            onDecide={() => {
+              jumpToDecision();
+              focusAnswer({ preventScroll: true });
+            }}
+          />
+        {/if}
         {#if moot}
           <p class="reader-note is-moot" role="note" data-possibly-moot>
             <strong>Possibly moot:</strong>

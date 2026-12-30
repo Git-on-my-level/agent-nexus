@@ -8,7 +8,6 @@
   } from "$lib/agentIdentity.js";
   import {
     agentLabel,
-    lastHumanMessage,
     proposalVerb,
     rowKey as makeKey,
     sameTurn,
@@ -16,9 +15,11 @@
     timelineFold,
     waitState,
   } from "$lib/inboxThreadModel.js";
+  import { lastHumanMessage } from "$lib/inboxRepeatReply.js";
   import DecisionBanner from "./DecisionBanner.svelte";
   import DecisionBlock from "./DecisionBlock.svelte";
   import MessageItem from "./MessageItem.svelte";
+  import RevisionItem from "./RevisionItem.svelte";
   import SummaryFold from "./SummaryFold.svelte";
   import SystemEvent from "./SystemEvent.svelte";
   import { inboxContext } from "./inboxContext.js";
@@ -143,6 +144,16 @@
           ? (detail?.thread?.subject ?? row.subject ?? "")
           : ""}
       />
+    {:else if entry.kind === "note"}
+      <MessageItem {entry} {now} {me} {...slugs} note {peers} />
+    {:else if entry.kind === "revise"}
+      <RevisionItem
+        {entry}
+        {now}
+        {...slugs}
+        showHost={showHost(entry.actor)}
+        {peers}
+      />
     {:else if entry.kind === "proposal"}
       <DecisionBlock
         {entry}
@@ -169,6 +180,9 @@
             ? "You"
             : agentLabel(entry.actor)} chose
           <b>{entry.chosen_text}</b>
+          {#if entry.comment}<q class="decision-comment" data-decision-comment
+              >{entry.comment}</q
+            >{/if}
           {#if entry.ruling_ref}<span class="system-event-sub"
               >· under {entry.ruling_ref}</span
             >{/if}
@@ -206,6 +220,7 @@
       {now}
       {me}
       {...slugs}
+      note={p.action === "note"}
       pending={p}
       onRetry={p.state === "failed"
         ? () =>
@@ -213,7 +228,9 @@
               asNew: Boolean(p.expired),
             })
         : undefined}
-      onEdit={p.state === "failed" && p.action === "reply" && !p.uncertain
+      onEdit={p.state === "failed" &&
+      ["reply", "note"].includes(p.action) &&
+      !p.uncertain
         ? () => actions.editFailed(row.key, p.id)
         : undefined}
     />

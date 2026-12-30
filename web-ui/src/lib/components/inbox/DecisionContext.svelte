@@ -3,7 +3,12 @@
   import MarkdownRenderer from "$lib/components/MarkdownRenderer.svelte";
   import { formatAbsoluteDateTime } from "$lib/time/format.js";
   import { deadlineCue, stripLeadEcho } from "$lib/inboxThreadModel.js";
-  import { askContext } from "$lib/inboxDecisionModel.js";
+  import {
+    askContext,
+    evidenceFacts,
+    isLongProse,
+    lintNotes,
+  } from "$lib/inboxDecisionModel.js";
 
   /**
    * What an ask is about, in reading order: the situation (markdown), its
@@ -36,6 +41,12 @@
   const prose = $derived(
     ctx.situation ? stripLeadEcho(ctx.situation, subject) : ctx.details,
   );
+  // Opening prose is clamped, so the options stay in reach of a long ask.
+  const long = $derived(isLongProse(prose));
+  let full = $state(false);
+  const proseId = $props.id();
+  const evidence = $derived(evidenceFacts(entry));
+  const lint = $derived(lintNotes(entry));
   const due = $derived(open ? deadlineCue(ctx.decideBy, now) : null);
   const stakes = $derived(open ? ctx.stakes : []);
   const rec = $derived(
@@ -45,10 +56,35 @@
   );
 </script>
 
+{#if lint.length}
+  <details class="ask-lint" data-ask-lint>
+    <summary><Icon name="info" />Unstructured source</summary>
+    <ul>
+      {#each lint as message, i (i)}<li>{message}</li>{/each}
+    </ul>
+  </details>
+{/if}
 {#if prose}
-  <div class="prose">
+  <div
+    class="prose ask-prose"
+    class:is-clamped={long && !full}
+    id={proseId}
+    data-ask-prose
+  >
     <MarkdownRenderer source={prose} {organizationSlug} {workspaceSlug} />
   </div>
+  {#if long}
+    <button
+      class="text-btn ask-prose-toggle"
+      type="button"
+      aria-expanded={full}
+      aria-controls={proseId}
+      onclick={() => (full = !full)}
+      >{full ? "Show less" : "Show full text"}<Icon
+        name={full ? "chevU" : "chevD"}
+      /></button
+    >
+  {/if}
 {/if}
 {#if ctx.situation && ctx.details && ctx.details !== ctx.situation}
   <details class="ask-details">
@@ -67,6 +103,14 @@
     <span class="ask-fact-label">Impact</span>
     <span class="ask-fact-text">{ctx.impact}</span>
   </p>
+{/if}
+{#if evidence.length}
+  <dl class="ask-evidence" data-ask-evidence>
+    {#each evidence as fact, i (i)}
+      <dt>{fact.label}</dt>
+      <dd>{fact.value}</dd>
+    {/each}
+  </dl>
 {/if}
 {#if rec}
   <p class="ask-recommendation" data-ask-recommendation>
