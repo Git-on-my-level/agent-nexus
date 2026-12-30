@@ -88,6 +88,18 @@
     if (rebuilt) live.replaceChildren(...rebuilt.childNodes);
   }
 
+  const cutoffs = $derived.by(() => {
+    const byAxis = new Map();
+    for (const s of data?.option?.series ?? []) {
+      if (s?.type === "line" && typeof s.dashedAfter === "number") {
+        const idx = s.xAxisIndex ?? 0;
+        if (!byAxis.has(idx)) byAxis.set(idx, new Set());
+        byAxis.get(idx).add(s.dashedAfter);
+      }
+    }
+    return byAxis;
+  });
+
   /** What the current chart instance shows highlighted. */
   let drawnKey = "";
 
@@ -105,7 +117,11 @@
     const items = untrack(() => legend.items);
     if (highlightsByName(drawn.series[0])) {
       const name = items.find((item) => item.key === key)?.name ?? "";
-      instance.setOption({ series: seriesEmphasisPatch(drawn, name) });
+      instance.setOption({
+        series: seriesEmphasisPatch(drawn, name, {
+          cutoffs: untrack(() => cutoffs),
+        }),
+      });
       return;
     }
     const targetFor = (item) =>
@@ -302,6 +318,12 @@
     };
   });
 </script>
+
+<svelte:window
+  onkeydown={(event) => {
+    if (event.key === "Escape" && pinnedKey) clearHighlight();
+  }}
+/>
 
 <figure
   data-report-chart

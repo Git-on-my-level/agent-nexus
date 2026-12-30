@@ -153,8 +153,9 @@ describe("reportLegendModel", () => {
   });
 
   it("cycles colours when there are more series than ramp entries", () => {
-    const model = reportLegendModel(seriesChart(8), DARK_BG);
-    expect(model.items[6].color).toBe(REPORT_CHART_PALETTES.ocean.dark[0]);
+    const count = REPORT_CHART_PALETTES.ocean.dark.length;
+    const model = reportLegendModel(seriesChart(count + 2), DARK_BG);
+    expect(model.items[count].color).toBe(REPORT_CHART_PALETTES.ocean.dark[0]);
   });
 
   it("returns nothing for a chart with no series", () => {

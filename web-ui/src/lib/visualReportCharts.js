@@ -56,20 +56,124 @@ export const REPORT_CHART_LIMITS = Object.freeze({
  */
 export const REPORT_CHART_PALETTES = Object.freeze({
   ocean: Object.freeze({
-    dark: ["#a5f3fc", "#c7d2fe", "#c4b5fd", "#14b8a6", "#3b82f6", "#0369a1"],
-    light: ["#0891b2", "#0284c7", "#2563eb", "#4f46e5", "#115e59", "#4c1d95"],
+    dark: [
+      "#a5f3fc",
+      "#c7d2fe",
+      "#c4b5fd",
+      "#14b8a6",
+      "#3b82f6",
+      "#f59e0b",
+      "#f472b6",
+      "#4ade80",
+      "#fb923c",
+      "#e879f9",
+      "#38bdf8",
+      "#a3e635",
+    ],
+    light: [
+      "#0891b2",
+      "#0284c7",
+      "#2563eb",
+      "#4f46e5",
+      "#115e59",
+      "#4c1d95",
+      "#b45309",
+      "#be185d",
+      "#15803d",
+      "#c2410c",
+      "#9333ea",
+      "#4d7c0f",
+    ],
   }),
   forest: Object.freeze({
-    dark: ["#d9f99d", "#bae6fd", "#fbbf24", "#10b981", "#0d9488", "#4f46e5"],
-    light: ["#d97706", "#059669", "#6366f1", "#0f766e", "#3f6212", "#0c4a6e"],
+    dark: [
+      "#d9f99d",
+      "#bae6fd",
+      "#fbbf24",
+      "#10b981",
+      "#2dd4bf",
+      "#818cf8",
+      "#fb7185",
+      "#c084fc",
+      "#f97316",
+      "#38bdf8",
+      "#facc15",
+      "#e879f9",
+    ],
+    light: [
+      "#b45309",
+      "#047857",
+      "#4f46e5",
+      "#0f766e",
+      "#3f6212",
+      "#0c4a6e",
+      "#be123c",
+      "#7e22ce",
+      "#c2410c",
+      "#0369a1",
+      "#a16207",
+      "#a21caf",
+    ],
   }),
   sunset: Object.freeze({
-    dark: ["#fed7aa", "#f0abfc", "#f59e0b", "#a78bfa", "#f43f5e", "#be185d"],
-    light: ["#d97706", "#f43f5e", "#db2777", "#7c3aed", "#9a3412", "#701a75"],
+    dark: [
+      "#fed7aa",
+      "#f0abfc",
+      "#f59e0b",
+      "#a78bfa",
+      "#fb7185",
+      "#38bdf8",
+      "#4ade80",
+      "#facc15",
+      "#2dd4bf",
+      "#c084fc",
+      "#fb923c",
+      "#818cf8",
+    ],
+    light: [
+      "#b45309",
+      "#be123c",
+      "#be185d",
+      "#6d28d9",
+      "#9a3412",
+      "#701a75",
+      "#0369a1",
+      "#15803d",
+      "#0f766e",
+      "#4338ca",
+      "#c2410c",
+      "#a16207",
+    ],
   }),
   categorical: Object.freeze({
-    dark: ["#d9f99d", "#f5d0fe", "#7dd3fc", "#f59e0b", "#818cf8", "#be123c"],
-    light: ["#65a30d", "#d946ef", "#0284c7", "#b45309", "#be123c", "#3730a3"],
+    dark: [
+      "#d9f99d",
+      "#f5d0fe",
+      "#7dd3fc",
+      "#f59e0b",
+      "#818cf8",
+      "#fb7185",
+      "#2dd4bf",
+      "#fb923c",
+      "#c084fc",
+      "#4ade80",
+      "#38bdf8",
+      "#f472b6",
+    ],
+    light: [
+      "#4d7c0f",
+      "#a21caf",
+      "#0369a1",
+      "#b45309",
+      "#be123c",
+      "#3730a3",
+      "#0f766e",
+      "#c2410c",
+      "#7e22ce",
+      "#15803d",
+      "#1d4ed8",
+      "#be185d",
+    ],
   }),
 });
 
@@ -689,6 +793,11 @@ export function buildReportChartOption(
       ["line", "bar"].includes(series.type) &&
       !series.data.some((point) => Array.isArray(point)),
   );
+  const hasBar = input.series.some((series) => series.type === "bar");
+  const crosshairPointer = {
+    type: "line",
+    lineStyle: { color: theme.strong, width: 1, type: "dashed" },
+  };
   const horizontal = axes(input.yAxis)[0]?.type === "category";
   const yNamed = axes(input.yAxis).some((axis) => axis.name);
   // A rotated name costs a phone a fifth of its plot, so there it sits flat
@@ -704,6 +813,13 @@ export function buildReportChartOption(
     },
     nameTruncate: { maxWidth: 140, ellipsis: "…" },
   });
+  const timeFormatter = {
+    year: "{MMM} {d}",
+    month: "{MMM} {d}",
+    day: "{MMM} {d}",
+    hour: "{HH}:{mm}",
+    minute: "{HH}:{mm}",
+  };
   const chartAxis = (axis, index, isY) => ({
     ...pick(axis, ["type", "name", "position", "inverse", "min", "max"]),
     ...(axis.data ? { data: axis.data.map(String) } : {}),
@@ -713,6 +829,15 @@ export function buildReportChartOption(
     nameTextStyle: { color: theme.muted, fontSize: 11 },
     ...(narrow && isY ? flatName(axis, index) : {}),
     ...(narrow && !isY ? { nameGap: 28, splitNumber: 4 } : {}),
+    ...(!isY && !hasBar && !axisTooltip && index === 0
+      ? {
+          axisPointer: {
+            show: true,
+            ...crosshairPointer,
+            label: { show: false },
+          },
+        }
+      : {}),
     axisLine: { lineStyle: { color: theme.strong } },
     axisTick: { show: false },
     axisLabel: {
@@ -721,6 +846,7 @@ export function buildReportChartOption(
       hideOverlap: true,
       width: narrow ? 84 : 110,
       overflow: "truncate",
+      ...(!isY && axis.type === "time" ? { formatter: timeFormatter } : {}),
       ...pick(axis.axisLabel ?? {}, ["show", "rotate", "formatter"]),
     },
     splitLine: {
@@ -739,10 +865,12 @@ export function buildReportChartOption(
     aria: { enabled: true, decal: { show: false } },
     tooltip: {
       trigger: axisTooltip ? "axis" : "item",
-      axisPointer: {
-        type: "shadow",
-        shadowStyle: { color: "rgba(255, 255, 255, 0.04)" },
-      },
+      axisPointer: hasBar
+        ? {
+            type: "shadow",
+            shadowStyle: { color: "rgba(255, 255, 255, 0.04)" },
+          }
+        : crosshairPointer,
       // `html` lets the formatter return a built element rather than a string.
       // Series names are agent-authored, so the builder sets `textContent` and
       // never assembles markup: report strings stay data, never code. The old
@@ -789,8 +917,38 @@ export function buildReportChartOption(
         (series) =>
           series.type === "line" && series.dashedAfter !== undefined,
       );
+      const cutoffsByAxis = new Map();
+      const spansByAxis = new Map();
+      const trackX = (axisIdx, x) => {
+        if (typeof x !== "number" || !Number.isFinite(x)) return;
+        const prev = spansByAxis.get(axisIdx);
+        spansByAxis.set(
+          axisIdx,
+          prev ? [Math.min(prev[0], x), Math.max(prev[1], x)] : [x, x],
+        );
+      };
+      axes(input.xAxis).forEach((axis, idx) => {
+        trackX(idx, axis?.min);
+        trackX(idx, axis?.max);
+      });
+      for (const s of input.series) {
+        const idx = s.xAxisIndex ?? 0;
+        if (s.type === "line" && typeof s.dashedAfter === "number") {
+          if (!cutoffsByAxis.has(idx)) cutoffsByAxis.set(idx, new Set());
+          cutoffsByAxis.get(idx).add(s.dashedAfter);
+          trackX(idx, s.dashedAfter);
+        }
+        if (Array.isArray(s.data)) {
+          for (const pt of s.data) {
+            if (Array.isArray(pt)) trackX(idx, pt[0]);
+          }
+        }
+        if (s.markLine?.data) {
+          for (const line of s.markLine.data) trackX(idx, line.xAxis);
+        }
+      }
       const markedFutureAxes = new Set();
-      return input.series.flatMap((series, seriesIdx) => {
+      const built = input.series.flatMap((series, seriesIdx) => {
         const seriesColor = colors[seriesIdx % colors.length];
         const base = { type: series.type, name: series.name, animation: false };
         if (["line", "bar", "scatter", "heatmap"].includes(series.type)) {
@@ -810,7 +968,12 @@ export function buildReportChartOption(
             base.markLine = {
               silent: true,
               symbol: ["none", "none"],
-              lineStyle: { color: theme.muted, type: "dashed", width: 1 },
+              lineStyle: {
+                color: theme.muted,
+                type: "dashed",
+                width: 1,
+                opacity: 0.7,
+              },
               label: {
                 color: theme.muted,
                 fontSize: 10,
@@ -1099,6 +1262,40 @@ export function buildReportChartOption(
       }
       return [base];
       });
+      // Suppress colliding vertical xAxis markLine labels in the default
+      // overview (within 3% of the axis span), giving structural cutoffs
+      // (e.g. "Now") first priority so they stay visible. Selecting a series
+      // always reveals its label via seriesEmphasisPatch.
+      const labeledByAxis = new Map();
+      const verticalLines = [];
+      for (const entry of built) {
+        if (!entry.markLine?.data?.length) continue;
+        const axisIdx = entry.xAxisIndex ?? 0;
+        const cutoffs = cutoffsByAxis.get(axisIdx);
+        for (const line of entry.markLine.data) {
+          if (typeof line.xAxis !== "number") continue;
+          const structural = Boolean(cutoffs?.has(line.xAxis));
+          if (!structural) line.lineStyle = { opacity: 0.55 };
+          verticalLines.push({ axisIdx, line, structural });
+        }
+      }
+      verticalLines.sort((a, b) => Number(b.structural) - Number(a.structural));
+      for (const { axisIdx, line } of verticalLines) {
+        const bounds = spansByAxis.get(axisIdx);
+        const threshold =
+          bounds && bounds[1] > bounds[0] ? (bounds[1] - bounds[0]) * 0.03 : 0;
+        const labeled = labeledByAxis.get(axisIdx) ?? [];
+        if (
+          threshold > 0 &&
+          labeled.some((x) => Math.abs(line.xAxis - x) <= threshold)
+        ) {
+          line.label = { show: false };
+        } else {
+          labeled.push(line.xAxis);
+          labeledByAxis.set(axisIdx, labeled);
+        }
+      }
+      return built;
     })(),
   };
   if (input.series.some((series) => CARTESIAN.includes(series.type))) {
