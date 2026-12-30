@@ -10,6 +10,9 @@ type Store interface {
 	ForHuman(HumanID, []WorkspaceID) Scope
 }
 type Scope interface {
+	Events(context.Context, AgentID, *int64, time.Duration, int, []string) (EventPage, error)
+	GetAgentWebhook(context.Context, Agent) (AgentWebhook, error)
+	SetAgentWebhook(context.Context, Agent, string) error
 	Create(context.Context, AgentID, Ask, bool) (Receipt, error)
 	Apply(context.Context, ThreadID, Event) (Thread, error)
 	Get(context.Context, WorkspaceID, ThreadID) (Thread, error)
@@ -27,4 +30,18 @@ type Page struct {
 	Threads []Thread
 	Next    string
 	Counts  map[Mailbox]int
+}
+
+// Counts is the wire representation of the mailbox totals. Page retains
+// its map for callers indexing by Mailbox.
+type Counts struct {
+	Inbox   int `json:"inbox"`
+	Waiting int `json:"waiting"`
+	Snoozed int `json:"snoozed"`
+	Done    int `json:"done"`
+	Fyi     int `json:"fyi"`
+}
+
+func (p Page) MailboxCounts() Counts {
+	return Counts{Inbox: p.Counts["inbox"], Waiting: p.Counts["waiting"], Snoozed: p.Counts["snoozed"], Done: p.Counts["done"], Fyi: p.Counts["fyi"]}
 }

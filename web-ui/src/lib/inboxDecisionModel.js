@@ -48,22 +48,33 @@ export function alternativesOf(entry) {
     .filter((a) => a.action);
 }
 
+/** Typed `options[]`, or Desk's options sent under `alternatives`. */
+function typedOptions(entry) {
+  const typed = list(entry?.options);
+  if (typed.length) return typed;
+  const alts = list(entry?.alternatives);
+  return alts.some((a) => a && (a.id || a.value)) ? alts : [];
+}
+
 /**
- * The options to choose from, in core's order. Typed `options[]` win;
+ * The options to choose from, in core's order. Typed options win;
  * a legacy entry falls back to its `proposals` labels.
  *
- * @returns {{ index: number, label: string, action: string, outcome: string,
- *   recommended: boolean, detail: string, why: string, consequence: string }[]}
+ * @returns {{ index: number, id: string, value: string, label: string,
+ *   action: string, outcome: string, recommended: boolean, detail: string,
+ *   why: string, consequence: string, reversibility: string }[]}
  */
 export function decisionOptions(entry) {
   const rec = recommendationOf(entry);
   const consequences = new Map(
     alternativesOf(entry).map((a) => [a.action, a.consequence]),
   );
-  const typed = list(entry?.options);
+  const typed = typedOptions(entry);
   const out = typed.length
     ? typed.map((o, index) => ({
         index,
+        id: text(o?.id),
+        value: text(o?.value),
         label: text(o?.label),
         action: text(o?.action),
         outcome: text(o?.outcome),
@@ -71,9 +82,12 @@ export function decisionOptions(entry) {
         detail: text(o?.description),
         why: text(o?.why),
         consequence: text(o?.consequence) || consequences.get(text(o?.label)),
+        reversibility: text(o?.reversibility),
       }))
     : proposalOptions(entry).map((o, index) => ({
         index,
+        id: "",
+        value: "",
         label: o.label,
         action: "",
         outcome: "answered",
@@ -81,13 +95,82 @@ export function decisionOptions(entry) {
         detail: o.detail,
         why: "",
         consequence: consequences.get(o.label) ?? "",
+        reversibility: "",
       }));
+  const names = (o) => [o.id, o.value, o.label].includes(rec.action);
+  if (rec.action && !out.some((o) => o.recommended)) {
+    const hit = out.find(names);
+    if (hit) hit.recommended = true;
+  }
   for (const o of out) {
     o.consequence = text(o.consequence);
     if (o.consequence === o.detail) o.consequence = "";
-    if (o.recommended && !o.why && rec.why) o.why = rec.why;
+    // The option replaces the recommendation callout, so it also carries a
+    // recommendation that says more than the option's own name.
+    if (o.recommended && !o.why)
+      o.why = [names(o) ? "" : rec.action, rec.why].filter(Boolean).join(" — ");
   }
   return out.filter((o) => o.label).slice(0, 9);
+}
+
+/** The index of the option a decision entry chose, or -1. */
+export function chosenOptionIndex(options, decision) {
+  const id = text(decision?.option_id);
+  const chosen = text(decision?.chosen_text);
+  const byId = id ? options.findIndex((o) => o.id === id) : -1;
+  if (byId >= 0) return byId;
+  const byLabel = options.findIndex((o) => o.label === chosen);
+  return byLabel >= 0 || !chosen
+    ? byLabel
+    : options.findIndex((o) => o.value === chosen);
+}
+
+/** "Reversible" / "Irreversible" pill for an option, or null. */
+export function reversibilityPill(option) {
+  const raw = text(option?.reversibility).replace(/_/g, " ");
+  if (!raw) return null;
+  return {
+    text: raw[0].toUpperCase() + raw.slice(1),
+    tone: /^(irreversible|not reversible)/i.test(raw) ? "danger" : "",
+  };
+}
+
+/** Labeled facts an ask carries: `{ label, value }`. */
+export function evidenceFacts(entry) {
+  return list(entry?.evidence)
+    .map((e) => ({ label: text(e?.label), value: text(e?.value) }))
+    .filter((e) => e.value)
+    .slice(0, 12);
+}
+
+/** What the ask's writer left unstructured, in words. */
+export function lintNotes(entry) {
+  return list(entry?.lint_warnings).map(
+    (w) => text(w?.message) || text(w?.code).replace(/_/g, " "),
+  );
+}
+
+/**
+ * When an unanswered ask expires, or that it has. An expired ask was never
+ * approved; core only reports that its time ran out.
+ * @returns {{ at: string, expired: boolean } | null}
+ */
+export function expiryOf(entry, thread = null, now = Date.now()) {
+  const at = text(entry?.expires_at || thread?.expires_at);
+  const t = Date.parse(at);
+  const expired = Boolean(entry?.expired || thread?.expired) || t <= now;
+  return expired || Number.isFinite(t) ? { at, expired } : null;
+}
+
+export const CLAMP_CHARS = 480;
+export const CLAMP_LINES = 6;
+
+/** Whether opening prose is long enough to push the options out of view. */
+export function isLongProse(prose) {
+  const source = text(prose);
+  return (
+    source.length > CLAMP_CHARS || source.split(/\n+/).length > CLAMP_LINES
+  );
 }
 
 /** Alternatives that are not already an option, to show as other paths. */
@@ -245,7 +328,7 @@ export function withdrawnReason(entry) {
  * The decide request for one option.
  * @param {any} entry the proposal entry
  * @param {ReturnType<typeof decisionOptions>[number]} option
- * @param {{ note?: string, toActorId?: string, handoffActorId?: string, requestKey: string }} input
+ * @param {{ note?: string, toActorId?: string, handoffActorId?: string, requestKey: string, proposalRevision?: number }} input
  */
 export function decideBody(entry, option, input) {
   const body = {
@@ -256,6 +339,12 @@ export function decideBody(entry, option, input) {
     note: text(input.note),
     request_key: input.requestKey,
   };
+  if (option.id) body.option_id = option.id;
+  // The reader's words travel apart from the chosen option. `note` stays for
+  // servers that predate `comment`.
+  if (body.note) body.comment = body.note;
+  const revision = Number(entry?.proposal_revision ?? input.proposalRevision);
+  if (revision > 0) body.proposal_revision = revision;
   if (option.action) body.action = option.action;
   if (option.action === HANDOFF_ACTION)
     body.handoff_actor_id = text(input.handoffActorId).replace(/^actor:/, "");

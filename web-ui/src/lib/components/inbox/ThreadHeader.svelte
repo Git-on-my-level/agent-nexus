@@ -5,7 +5,9 @@
   import { headline, headlineTip } from "$lib/headline.js";
   import {
     deadlineCue,
+    agentLabel,
     mailboxLabel,
+    presenceOf,
     stampTime,
     waitState,
   } from "$lib/inboxThreadModel.js";
@@ -29,6 +31,13 @@
   const showWs = $derived(store.workspaces.length > 1 && ws);
   const due = $derived(
     row.mailbox === "done" ? null : deadlineCue(row.decide_by, now),
+  );
+  // The Waiting receipt already says this; in the Inbox, say plainly
+  // whether anything can reach the agent.
+  const presence = $derived(
+    row.owner_agent && row.mailbox === "inbox"
+      ? presenceOf(row.owner_agent)
+      : null,
   );
   const wait = $derived(row.mailbox === "waiting" ? waitState(row, now) : null);
   const receipt = $derived(wait ? waitReceipt(row, now) : null);
@@ -124,11 +133,22 @@
         >
       {/if}
     </p>
-  {:else if due || wait || (row.mailbox === "snoozed" && row.snoozed_until) || row.mailbox === "done"}
+  {:else if due || wait || presence || (row.mailbox === "snoozed" && row.snoozed_until) || row.mailbox === "done"}
     <p class="thread-status" data-component="ThreadStatus">
       {#if due}
         <span class="crumb-due" class:tone-danger={due.tone === "danger"}
           ><Icon name="clock" />{due.text}</span
+        >
+      {/if}
+      {#if presence}
+        {#if due}<span class="sep">·</span>{/if}
+        <span
+          class="crumb-note thread-presence"
+          data-presence={row.owner_agent.wake_state || "offline"}
+          ><i class="dot {presence.dot}" aria-hidden="true"></i><span
+            translate="no">{agentLabel(row.owner_agent)}</span
+          >
+          {presence.label}</span
         >
       {/if}
       {#if wait}
@@ -208,7 +228,7 @@
       {@render crumbs("desktop-only")}
       <span class="spacer"></span>
       <div class="thread-actions">
-        {#if row.mailbox === "inbox" || row.mailbox === "waiting"}
+        {#if ["inbox", "waiting", "fyi"].includes(row.mailbox)}
           <button
             class="tool-btn"
             type="button"

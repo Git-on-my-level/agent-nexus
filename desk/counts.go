@@ -16,6 +16,9 @@ func migrateCounts(tx *sql.Tx) error {
 	if err := migrateTurns(tx); err != nil {
 		return err
 	}
+	if err := migrateInbox(tx); err != nil {
+		return err
+	}
 	_, err := tx.Exec(`
 CREATE TABLE IF NOT EXISTS desk_counts(
  workspace_id TEXT, agent_id TEXT, bucket TEXT, node INTEGER, n INTEGER NOT NULL,
@@ -29,9 +32,9 @@ END;
 DELETE FROM desk_counts;
 WITH RECURSIVE buckets(w,b,x) AS (
  SELECT workspace_id,CASE WHEN closed_at IS NOT NULL THEN 'done'
- WHEN turn='needs_human' THEN 'inbox' ELSE 'waiting' END,
- CASE WHEN closed_at IS NULL THEN max(coalesce(snoozed_until,0),0) ELSE 0 END
- FROM desk_threads
+ WHEN tell=1 THEN 'fyi' WHEN turn='needs_human' THEN 'inbox' ELSE 'waiting' END,
+ CASE WHEN closed_at IS NULL AND tell=0 THEN max(coalesce(snoozed_until,0),0) ELSE 0 END
+ FROM desk_threads JOIN desk_asks USING(workspace_id,thread_id)
  UNION ALL SELECT w,b,x & (x-1) FROM buckets WHERE x>0
 )
 INSERT INTO desk_counts SELECT w,'',b,x,count(*) FROM buckets GROUP BY w,b,x;
@@ -39,22 +42,25 @@ INSERT INTO desk_counts
  SELECT t.workspace_id,t.agent_id,'unanswered',0,count(*) FROM desk_threads t
  JOIN desk_asks USING(workspace_id,thread_id)
  WHERE closed_at IS NULL AND tell=0 AND NOT EXISTS(
- SELECT 1 FROM desk_answers a WHERE a.workspace_id=t.workspace_id AND a.thread_id=t.thread_id)
+ SELECT 1 FROM desk_answers a WHERE a.workspace_id=t.workspace_id AND a.thread_id=t.thread_id AND a.seq>t.answer_floor)
  GROUP BY t.workspace_id,t.agent_id;`)
 	return err
 }
 
 func countKey(t Thread) (Mailbox, int64) {
 	var deadline int64
-	if t.ClosedAt == nil && t.SnoozedUntil != nil {
+	if t.AskID != "" && t.ClosedAt == nil && t.SnoozedUntil != nil {
 		deadline = max(0, t.SnoozedUntil.UnixNano())
 	}
-	t.SnoozedUntil = nil
+	t.SnoozedUntil, t.FollowUpPickupDueAt, t.FollowUpDueAt = nil, nil, nil
 	return t.Mailbox(t.Last.At), deadline
 }
 
 func updateCounts(tx *sql.Tx, before, after Thread) error {
 	change := func(agent AgentID, box Mailbox, node int64, delta int) error {
+		if err := migrateInbox(tx); err != nil {
+			return err
+		}
 		_, err := tx.Exec(`INSERT INTO desk_counts VALUES(?,?,?,?,?)
 			ON CONFLICT DO UPDATE SET n=n+excluded.n`, after.Workspace, agent, box, node, delta)
 		return err
@@ -128,5 +134,16 @@ func addCounts(ctx context.Context, tx *sql.Tx, workspaces []WorkspaceID, now in
 			counts["snoozed"] += n
 		}
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	// Adjust only unsnoozed waiting threads. Pickup changes this projection
+	// at read time without rewriting the mailbox totals.
+	var overdue int
+	err = tx.QueryRowContext(ctx, `SELECT count(*) FROM json_each(?) w CROSS JOIN desk_threads
+ WHERE workspace_id=w.value AND closed_at IS NULL AND turn='needs_agent'
+ AND follow_up_due_at IS NOT NULL AND coalesce(snoozed_until,0)<=? AND `+overdueSQL, string(pack(workspaces)), now, now, now).Scan(&overdue)
+	counts["waiting"] -= overdue
+	counts["inbox"] += overdue
+	return err
 }

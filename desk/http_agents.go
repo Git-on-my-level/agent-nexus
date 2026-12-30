@@ -3,15 +3,79 @@ package desk
 import (
 	"database/sql"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
 
+func parseWait(v string) (time.Duration, error) {
+	if v == "" {
+		return 0, nil
+	}
+	if _, err := strconv.Atoi(v); err == nil {
+		v += "s"
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d < 0 || d > 30*time.Second {
+		return 0, Invalid
+	}
+	return d, nil
+}
 func agentRequest(s Scope, a Agent, r *http.Request) (any, error) {
 	ctx := r.Context()
 	id := r.PathValue("id")
 	q := r.URL.Query()
 	switch r.Pattern {
+	case "GET /v2/{workspace}/events":
+		var after *int64
+		if v := q.Get("after"); v != "" {
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil {
+				return nil, Invalid
+			}
+			after = &n
+		}
+		limit := 100
+		var err error
+		if v := q.Get("limit"); v != "" {
+			limit, err = strconv.Atoi(v)
+			if err != nil {
+				return nil, Invalid
+			}
+		}
+		var kinds []string
+		if v := q.Get("kinds"); v != "" {
+			kinds = strings.Split(v, ",")
+		}
+		wait, err := parseWait(q.Get("wait"))
+		if err != nil {
+			return nil, err
+		}
+		return s.Events(ctx, a.ID, after, wait, limit, kinds)
+	case "GET /v2/{workspace}/asks/{id}":
+		t, err := s.Get(ctx, a.Workspace, ThreadID(id))
+		if err != nil {
+			return nil, err
+		}
+		if t.Agent != a.ID {
+			return nil, Forbidden
+		}
+		return detail(t, nil), nil
+	case "POST /v2/{workspace}/asks/{id}/reply", "POST /v2/{workspace}/asks/{id}/revise":
+		return agentSend(s, a, r)
+	case "GET /v2/{workspace}/webhook", "PUT /v2/{workspace}/webhook", "DELETE /v2/{workspace}/webhook":
+		if r.Method != "GET" {
+			var input struct {
+				URL string `json:"url"`
+			}
+			if r.Method == "PUT" && (decode(r, &input) != nil || input.URL == "") {
+				return nil, Invalid
+			}
+			if err := s.SetAgentWebhook(ctx, a, input.URL); err != nil {
+				return nil, err
+			}
+		}
+		return s.GetAgentWebhook(ctx, a)
 	case "POST /v2/{workspace}/asks", "POST /v2/{workspace}/tells":
 		var ask Ask
 		if decode(r, &ask) != nil {
@@ -38,7 +102,7 @@ func agentRequest(s Scope, a Agent, r *http.Request) (any, error) {
 		var wait time.Duration
 		if v := q.Get("wait"); v != "" {
 			var err error
-			wait, err = time.ParseDuration(v)
+			wait, err = parseWait(v)
 			if err != nil {
 				return nil, Invalid
 			}
@@ -46,7 +110,11 @@ func agentRequest(s Scope, a Agent, r *http.Request) (any, error) {
 		threads, err := s.Poll(ctx, a.ID, ids, wait)
 		list := []obj{}
 		for _, t := range threads {
-			row := obj{"ask_id": t.AskID, "thread_id": t.ID, "closed_at": t.ClosedAt}
+			row := obj{"ask_id": t.AskID, "thread_id": t.ID, "closed_at": t.ClosedAt, "close_reason": t.CloseReason, "version": t.Version, "proposal_revision": t.ProposalRevision, "expired": t.Expired}
+			if t.ClosedAt == nil && t.Turn == "needs_agent" && t.followUpVersion > 0 && t.followUpVersion <= int64(len(t.Entries)) {
+				e := t.Entries[t.followUpVersion-1]
+				row["pending_follow_up"] = obj{"body": e.Body, "created_at": e.At, "version": t.followUpVersion}
+			}
 			if ans, ok := Effective(t.Answers); ok {
 				row["answer"] = ans
 			}

@@ -52,6 +52,7 @@ export function fakeCore(initial) {
       const counts = {
         inbox: 0,
         waiting: 0,
+        fyi: 0,
         snoozed: 0,
         done: 0,
         waiting_active: 0,
@@ -77,6 +78,10 @@ export function fakeCore(initial) {
     decide: vi.fn(async (id, body) => {
       calls.push(["decide", id, body]);
       return move(id, { mailbox: "waiting" });
+    }),
+    note: vi.fn(async (id, body) => {
+      calls.push(["note", id, body]);
+      return move(id, {});
     }),
     resolve: vi.fn(async (id, body) => {
       calls.push(["resolve", id, body]);

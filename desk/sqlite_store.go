@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"github.com/google/uuid"
 	_ "modernc.org/sqlite"
 	"net/url"
@@ -84,7 +85,10 @@ func (s *scope) Create(ctx context.Context, id AgentID, q Ask, tell bool) (r Rec
 	if !s.agent() || strings.TrimSpace(q.Key) == "" {
 		return r, Invalid
 	}
+	q.LintWarnings = nil
 	hash := sha256.Sum256(pack([]any{q, tell}))
+	created := false
+	var rejection *LintError
 	err = s.write(ctx, func(tx *sql.Tx) error {
 		var prev []byte
 		var tid ThreadID
@@ -107,12 +111,39 @@ func (s *scope) Create(ctx context.Context, id AgentID, q Ask, tell bool) (r Rec
 		if err == nil {
 			return nil
 		}
-		if _, err = tx.Exec("INSERT INTO desk_asks VALUES(?,?,?,?,?,?,?)", s.w, tid, id, q.Key, hash[:], pack(q), tell); err != nil {
+		now := time.Now().UTC()
+		if !tell {
+			if err = intake(tx, Agent{id, s.w}, &q, now); err != nil {
+				if errors.As(err, &rejection) {
+					return nil
+				}
+				return err
+			}
+			if q.Supersedes != "" {
+				prior, err := load(ctx, tx, s.w, q.Supersedes, false)
+				if err != nil && err != sql.ErrNoRows {
+					return err
+				}
+				if err == nil && prior.Agent == id && prior.ClosedAt == nil {
+					if _, err = save(tx, prior, Event{Actor: Agent{id, s.w}, Kind: "superseded", At: now}); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		created = true
+		if _, err = tx.Exec("INSERT INTO desk_asks VALUES(?,?,?,?,?,?,?)", s.w, tid, id, q.Key, hash[:], pack(q.stored()), tell); err != nil {
 			return err
 		}
-		_, err = save(tx, Thread{}, Event{Kind: kind, Receipt: r, Ask: q, Actor: Agent{id, s.w}, At: time.Now().UTC()})
+		_, err = save(tx, Thread{}, Event{Kind: kind, Receipt: r, Ask: q, Actor: Agent{id, s.w}, At: now, validated: true})
 		return err
 	})
+	if err == nil && rejection != nil {
+		return Receipt{}, rejection
+	}
+	if err == nil && created {
+		s.notify()
+	}
 	return
 }
 func (s *scope) Apply(ctx context.Context, id ThreadID, e Event) (out Thread, err error) {
@@ -131,37 +162,95 @@ func (s *scope) Apply(ctx context.Context, id ThreadID, e Event) (out Thread, er
 		e.Actor = s.h
 	}
 	var replay bool
+	var rejection *LintError
 	err = s.write(ctx, func(tx *sql.Tx) error {
 		t, err := load(ctx, tx, s.w, id, false)
 		if err != nil {
 			return err
 		}
-		if s.human && e.RequestKey != "" {
-			replay, err = recordRequest(tx, t.Receipt, s.h.ID, e)
+		if s.agent() && e.Kind != "witness" && e.Actor.(Agent).ID != t.Agent {
+			return Forbidden
+		}
+		e.At = time.Now().UTC()
+		if e.Kind == "delivery_failed" && e.Version > 0 {
+			// A note after the decision does not invalidate a delivery failure.
+			var current int64
+			if err = tx.QueryRow("SELECT coalesce(max(seq),0) FROM desk_answers WHERE workspace_id=? AND thread_id=? AND seq>?", s.w, id, t.answerFloor).Scan(&current); err != nil {
+				return err
+			}
+			if current != e.Version {
+				return Conflict
+			}
+			e.Version = t.Version
+		}
+		original := e
+		if e.RequestKey != "" {
+			replay, err = checkRequest(tx, t.Receipt, original, false)
 			if err != nil || replay {
 				out = t
 				return err
 			}
 		}
-		e.At = time.Now().UTC()
+		if s.agent() && (e.Kind == "reply" || e.Kind == "revise") {
+			if e.Version != 0 && e.Version != t.Version {
+				return versionConflict(tx, t, e.Version)
+			}
+			if e.Kind == "revise" {
+				if t.ClosedAt != nil || t.AskID == "" {
+					return Conflict
+				}
+				if e.revision != nil {
+					e.Ask = e.revision.merge(t.Ask)
+				}
+				if err = intake(tx, e.Actor.(Agent), &e.Ask, e.At); err != nil {
+					if errors.As(err, &rejection) {
+						return nil
+					}
+					return err
+				}
+				e.validated = true
+			}
+		}
+		if e.RequestKey != "" {
+			if _, err = checkRequest(tx, t.Receipt, original, true); err != nil {
+				return err
+			}
+		}
 		out, err = save(tx, t, e)
 		return err
 	})
+	if err == nil && rejection != nil {
+		return Thread{}, rejection
+	}
 	if err == nil && !replay {
-		s.mu.Lock()
-		close(s.changed)
-		s.changed = make(chan struct{})
-		s.mu.Unlock()
+		s.notify()
 	}
 	return
 }
 
 // Record the original action before interpreting a composer send against
 // the current thread. A failed transition rolls back its key as well.
-func recordRequest(tx *sql.Tx, r Receipt, actor HumanID, e Event) (bool, error) {
-	hash := sha256.Sum256(pack([]any{e.Kind, e.Body, e.Until, e.Version, e.requestBody}))
+func checkRequest(tx *sql.Tx, r Receipt, e Event, record bool) (bool, error) {
+	table := "desk_human_requests"
+	var actor string
+	data := []any{e.Kind, e.Body, e.Until, e.Version, e.requestBody}
+	if a, ok := e.Actor.(Agent); ok {
+		actor = string(a.ID)
+		table = "desk_agent_requests"
+		data = append(data, e.SupportsReplies, e.Ask, e.revision)
+	} else {
+		actor = string(e.Actor.(Human).ID)
+		if e.requestBody == nil && (e.OptionID != "" || e.Comment != "" || e.ProposalRevision != 0 || e.ReturnAfterSeconds != nil) {
+			data = append(data, e.OptionID, e.Comment, e.ProposalRevision, e.ReturnAfterSeconds)
+		}
+	}
+	hash := sha256.Sum256(pack(data))
+	if record {
+		_, err := tx.Exec("INSERT INTO "+table+" VALUES(?,?,?,?,?)", r.Workspace, r.ID, actor, e.RequestKey, hash[:])
+		return false, err
+	}
 	var prev []byte
-	err := tx.QueryRow("SELECT hash FROM desk_human_requests WHERE workspace_id=? AND thread_id=? AND actor_id=? AND request_key=?", r.Workspace, r.ID, actor, e.RequestKey).Scan(&prev)
+	err := tx.QueryRow("SELECT hash FROM "+table+" WHERE workspace_id=? AND thread_id=? AND actor_id=? AND request_key=?", r.Workspace, r.ID, actor, e.RequestKey).Scan(&prev)
 	if err == nil {
 		if !bytes.Equal(hash[:], prev) {
 			return false, Conflict
@@ -171,8 +260,7 @@ func recordRequest(tx *sql.Tx, r Receipt, actor HumanID, e Event) (bool, error) 
 	if err != sql.ErrNoRows {
 		return false, err
 	}
-	_, err = tx.Exec("INSERT INTO desk_human_requests VALUES(?,?,?,?,?)", r.Workspace, r.ID, actor, e.RequestKey, hash[:])
-	return false, err
+	return false, nil
 }
 
 func save(tx *sql.Tx, before Thread, e Event) (Thread, error) {
@@ -182,9 +270,12 @@ func save(tx *sql.Tx, before Thread, e Event) (Thread, error) {
 	}
 	w, id, n := t.Workspace, t.ID, t.Version
 	if n == 1 {
-		_, err = tx.Exec("INSERT INTO desk_threads VALUES(?,?,?,?,?,NULL,NULL,?,?)", w, id, t.Agent, n, t.Turn, e.At.UnixNano(), pack(t.Last))
+		_, err = tx.Exec("INSERT INTO desk_threads(workspace_id,thread_id,agent_id,version,turn,closed_at,snoozed_until,last_activity_at,last) VALUES(?,?,?,?,?,NULL,NULL,?,?)", w, id, t.Agent, n, t.Turn, e.At.UnixNano(), pack(t.Last))
 	} else {
-		err = checked(tx.Exec("UPDATE desk_threads SET version=?,turn=?,closed_at=?,snoozed_until=?,last_activity_at=?,last=? WHERE workspace_id=? AND thread_id=? AND version=?", n, t.Turn, stamp(t.ClosedAt), stamp(t.SnoozedUntil), e.At.UnixNano(), pack(t.Last), w, id, n-1))
+		err = checked(tx.Exec("UPDATE desk_threads SET version=?,turn=?,closed_at=?,snoozed_until=?,last_activity_at=?,last=?,proposal_revision=?,follow_up_pickup_due_at=?,follow_up_due_at=?,follow_up_picked_up_at=?,follow_up_version=?,answer_floor=?,close_reason=? WHERE workspace_id=? AND thread_id=? AND version=?", n, t.Turn, stamp(t.ClosedAt), stamp(t.SnoozedUntil), e.At.UnixNano(), pack(t.Last), t.ProposalRevision, stamp(t.FollowUpPickupDueAt), stamp(t.FollowUpDueAt), stamp(t.FollowUpPickedUpAt), t.followUpVersion, t.answerFloor, t.CloseReason, w, id, n-1))
+		if err == nil && (e.Kind == "revise" || e.Kind == "reply" && e.SupportsReplies != nil) {
+			err = checked(tx.Exec("UPDATE desk_asks SET ask=? WHERE workspace_id=? AND thread_id=?", pack(t.Ask.stored()), w, id))
+		}
 	}
 	if err != nil {
 		return t, err
@@ -202,7 +293,11 @@ func save(tx *sql.Tx, before Thread, e Event) (Thread, error) {
 			}
 		}
 		key := uuid.NewString()
-		if _, err = tx.Exec("INSERT INTO desk_outbox VALUES(?,?,?,?)", w, key, id, pack(OutboxEvent{Receipt: t.Receipt, Effect: f, DeliveryID: key})); err != nil {
+		o := OutboxEvent{Receipt: t.Receipt, Effect: f, DeliveryID: key, Version: n, ProposalRevision: t.ProposalRevision, CreatedAt: e.At, RequestState: t.Ask.RequestState}
+		if err = tx.QueryRow("UPDATE desk_sequence SET seq=seq+1 RETURNING seq").Scan(&o.Seq); err != nil {
+			return t, err
+		}
+		if _, err = tx.Exec("INSERT INTO desk_outbox(workspace_id,id,thread_id,data,seq,actor_kind,agent_id,kind,created_at) VALUES(?,?,?,?,?,?,?,?,?)", w, key, id, pack(o), o.Seq, t.Last.Actor.Kind, t.Agent, f.Kind, e.At.Format(time.RFC3339Nano)); err != nil {
 			return t, err
 		}
 		if _, err = tx.Exec("INSERT INTO desk_deliveries VALUES(?,?,?,?,?,0,NULL,NULL)", w, key, t.Agent, Recorded, e.At.UnixNano()); err != nil {

@@ -23,7 +23,7 @@ func TestTransition(t *testing.T) {
 	a := Agent{"a", "w"}
 	h := Human{"h", []WorkspaceID{"w"}}
 	apply := func(th Thread, k string) (Thread, []Effect, error) {
-		e := Event{At: now, Kind: k, Actor: h, Body: "yes", Evidence: "ref", Until: now.Add(time.Hour), Receipt: Receipt{"w", "t", "t"}, Ask: Ask{Title: "Title"}}
+		e := Event{At: now, Kind: k, Actor: h, Body: "yes", Evidence: "ref", Until: now.Add(time.Hour), Receipt: Receipt{"w", "t", "t"}, Ask: Ask{Title: "Title", Options: []Option{{Label: "Go"}}, SupportsReplies: true}}
 		switch k {
 		case "create", "tell", "relay", "withdraw":
 			e.Actor = a
@@ -41,14 +41,14 @@ func TestTransition(t *testing.T) {
 	closed, _, _ := apply(open, "resolve")
 	tell, _, _ := apply(Thread{}, "tell")
 	for i, th := range []Thread{{}, open, snoozed, waiting, relay, witness, direct, closed, tell} {
-		for k, states := range map[string]string{"create": "100000000", "tell": "100000000", "reply": "011111101", "decide": "011111000", "relay": "011100000", "witness": "000010000", "withdraw": "011100001", "snooze": "011111101", "resolve": "011111101", "reopen": "000000010"} {
+		for k, states := range map[string]string{"create": "100000000", "tell": "100000000", "reply": "011111001", "decide": "011111000", "relay": "011100000", "witness": "000010000", "withdraw": "011100001", "snooze": "011111001", "resolve": "011111001", "reopen": "000000110"} {
 			_, _, err := apply(th, k)
 			if (err == nil) != (states[i] == '1') {
 				t.Errorf("%d %s %v", i, k, err)
 			}
 		}
 	}
-	if snoozed.Mailbox(now) != "snoozed" || snoozed.Mailbox(now.Add(time.Hour)) != "inbox" || snoozed.SnoozedUntil == nil || closed.Mailbox(now) != "done" || tell.Mailbox(now) != "waiting" {
+	if snoozed.Mailbox(now) != "snoozed" || snoozed.Mailbox(now.Add(time.Hour)) != "inbox" || snoozed.SnoozedUntil == nil || closed.Mailbox(now) != "done" || tell.Mailbox(now) != "fyi" || direct.Mailbox(now) != "done" || waiting.Mailbox(now) != "waiting" {
 		t.Fatal("mailbox")
 	}
 	for _, th := range []Thread{relay, witness} {

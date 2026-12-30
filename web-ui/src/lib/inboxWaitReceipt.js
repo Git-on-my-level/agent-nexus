@@ -15,7 +15,7 @@ import { formatAbsoluteDateTime } from "$lib/time/format.js";
  * doing for something else is never linked as this thread's work.
  */
 
-/** @typedef {"queued"|"delivered"|"working"|"elsewhere"|"unavailable"|"action"|"idle"|"stalled"|"failed"} ReceiptKind */
+/** @typedef {"queued"|"delivered"|"working"|"elsewhere"|"unavailable"|"action"|"picked_up"|"sent"|"idle"|"stalled"|"failed"} ReceiptKind */
 
 const text = (v) => String(v ?? "").trim();
 const ms = (iso) => {
@@ -27,6 +27,8 @@ const ms = (iso) => {
 export const RECEIPT_TONES = Object.freeze({
   queued: "",
   delivered: "",
+  picked_up: "",
+  sent: "",
   working: "ok",
   elsewhere: "",
   unavailable: "",
@@ -39,6 +41,7 @@ export const RECEIPT_TONES = Object.freeze({
 function kindOf(wait, thread) {
   const delivery = thread?.delivery ?? {};
   const state = text(delivery.state);
+  if (wait.followUp) return wait.followUp;
   if (wait.elsewhere) return "elsewhere";
   if (wait.unavailable) return "unavailable";
   if (wait.waking) return "queued";
@@ -66,7 +69,11 @@ function kindOf(wait, thread) {
  */
 function observedIso(thread) {
   const delivery = thread?.delivery ?? {};
-  const candidates = [delivery.finished_at, delivery.started_at]
+  const candidates = [
+    delivery.finished_at,
+    delivery.started_at,
+    thread?.follow_up_picked_up_at,
+  ]
     .map((iso) => ({ iso: text(iso), t: ms(iso) }))
     .filter((c) => Number.isFinite(c.t));
   if (!candidates.length) return "";
@@ -108,6 +115,8 @@ export function waitReceipt(thread, now = Date.now()) {
   const label = {
     queued: "Queued",
     delivered: "Delivered",
+    picked_up: "Picked up",
+    sent: "Not picked up yet",
     working: `Working · ${duration(now - (wait.since || now))}`,
     elsewhere: "Agent busy elsewhere",
     unavailable: "Status unavailable",

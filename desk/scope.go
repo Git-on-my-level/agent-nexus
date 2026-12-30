@@ -71,14 +71,18 @@ func (s *scope) Count(ctx context.Context, id AgentID) (n int, err error) {
 	return
 }
 
-const projection = `SELECT thread_id,t.agent_id,version,turn,closed_at,snoozed_until,last,ask,tell FROM desk_threads t JOIN desk_asks USING(workspace_id,thread_id) WHERE t.workspace_id=? `
+const projection = `SELECT thread_id,t.agent_id,version,turn,closed_at,snoozed_until,last,ask,tell,proposal_revision,follow_up_pickup_due_at,follow_up_due_at,follow_up_picked_up_at,follow_up_version,answer_floor,close_reason,
+ EXISTS(SELECT 1 FROM desk_answers d WHERE d.workspace_id=t.workspace_id AND d.thread_id=t.thread_id AND d.seq>answer_floor),
+ a.last_used_at,coalesce(a.webhook_url!='' AND a.webhook_disabled_at IS NULL AND a.webhook_failures=0,0)
+ FROM desk_threads t JOIN desk_asks USING(workspace_id,thread_id)
+ LEFT JOIN desk_agents a ON a.workspace_id=t.workspace_id AND a.agent_id=t.agent_id WHERE t.workspace_id=? `
 
 func scan(row interface{ Scan(...any) error }, w WorkspaceID) (t Thread, err error) {
-	var closed, snooze *int64
+	var closed, snooze, pickup, due, picked, used *int64
 	var last, ask []byte
 	var tell bool
 	t.Workspace = w
-	err = row.Scan(&t.ID, &t.Agent, &t.Version, &t.Turn, &closed, &snooze, &last, &ask, &tell)
+	err = row.Scan(&t.ID, &t.Agent, &t.Version, &t.Turn, &closed, &snooze, &last, &ask, &tell, &t.ProposalRevision, &pickup, &due, &picked, &t.followUpVersion, &t.answerFloor, &t.CloseReason, &t.hasAnswer, &used, &t.webhookOnline)
 	if err != nil {
 		return
 	}
@@ -92,9 +96,13 @@ func scan(row interface{ Scan(...any) error }, w WorkspaceID) (t Thread, err err
 		v := time.Unix(0, *n).UTC()
 		return &v
 	}
+	t.FollowUpPickupDueAt, t.FollowUpDueAt, t.FollowUpPickedUpAt, t.lastUsed = instant(pickup), instant(due), instant(picked), instant(used)
 	t.ClosedAt, t.SnoozedUntil = instant(closed), instant(snooze)
 	if err = json.Unmarshal(last, &t.Last); err == nil {
 		err = json.Unmarshal(ask, &t.Ask)
+		t.Ask.normalize()
+		t.SupportsReplies = t.Ask.SupportsReplies
+		t.refresh(time.Now())
 	}
 	return
 }
@@ -107,20 +115,32 @@ func load(ctx context.Context, tx *sql.Tx, w WorkspaceID, id ThreadID, detail bo
 		if !detail && table == "desk_entries" {
 			break
 		}
-		rows, err := tx.QueryContext(ctx, "SELECT data FROM "+table+" WHERE workspace_id=? AND thread_id=? ORDER BY seq", w, id)
+		rows, err := tx.QueryContext(ctx, "SELECT seq,data FROM "+table+" WHERE workspace_id=? AND thread_id=? ORDER BY seq", w, id)
 		if err != nil {
 			return t, err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var b []byte
-			if err = rows.Scan(&b); err != nil {
+			var seq int64
+			if err = rows.Scan(&seq, &b); err != nil {
 				return t, err
 			}
 			if table == "desk_answers" {
 				var a Answer
 				err = json.Unmarshal(b, &a)
-				t.Answers = append(t.Answers, a)
+				if a.ProposalRevision == 0 {
+					a.ProposalRevision = 1
+				}
+				if detail {
+					if t.decisions == nil {
+						t.decisions = map[int64]Answer{}
+					}
+					t.decisions[seq] = a
+				}
+				if seq > t.answerFloor {
+					t.Answers = append(t.Answers, a)
+				}
 			} else {
 				var e Entry
 				err = json.Unmarshal(b, &e)
@@ -156,6 +176,8 @@ func (s *scope) Poll(ctx context.Context, a AgentID, ids []AskID, wait time.Dura
 	}
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
 	for {
 		s.mu.Lock()
 		changed := s.changed
@@ -172,7 +194,7 @@ func (s *scope) Poll(ctx context.Context, a AgentID, ids []AskID, wait time.Dura
 			}
 			if t.Agent == a && t.AskID != "" {
 				out = append(out, t)
-				ready = ready || len(t.Answers) > 0 || t.ClosedAt != nil
+				ready = ready || len(t.Answers) > 0 || t.ClosedAt != nil || t.followUpVersion > 0 || t.Expired
 			}
 		}
 		if ready || wait == 0 || len(out) == 0 {
@@ -183,6 +205,7 @@ func (s *scope) Poll(ctx context.Context, a AgentID, ids []AskID, wait time.Dura
 			return nil, ctx.Err()
 		case <-timer.C:
 			wait = 0
+		case <-tick.C:
 		case <-changed:
 		}
 	}

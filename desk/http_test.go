@@ -185,16 +185,17 @@ func TestHumanWebAnswers(t *testing.T) {
 	check(list, `"agents":[{`, `"id":"b"`, `"wake_state":"answer_only"`, `"last_signal_at":`, `"open_inbox_item_id":"`+id+`"`)
 	const answer = `{"body":"Noon","to_actor_id":"a","request_key":"answer"}`
 	for range 2 {
-		check(call("h", "POST", thread+"/reply", answer, 200), `"status":"answered"`, `"assurance":"direct"`, `"chosen_text":"Noon"`, `"mailbox":"waiting"`, `"version":2`, `"agents":[{`, `"wake_state":"answer_only"`)
+		check(call("h", "POST", thread+"/reply", answer, 200), `"status":"answered"`, `"assurance":"direct"`, `"chosen_text":"Noon"`, `"mailbox":"done"`, `"version":2`, `"agents":[{`, `"wake_state":"answer_only"`)
 	}
+	call("h", "POST", thread+"/reply", `{"body":"Bring lunch"}`, 409)
 	const reply = `{"body":"Bring lunch","request_key":"reply","to_actor_id":"a"}`
 	for range 2 {
-		check(call("h", "POST", thread+"/reply", reply, 200), `"kind":"message"`, `"body":"Bring lunch"`, `"version":3`)
+		check(call("h", "POST", thread+"/note", reply, 200), `"kind":"note"`, `"body":"Bring lunch"`, `"version":3`)
 	}
 	call("h", "POST", thread+"/reply", strings.Replace(reply, "lunch", "snacks", 1), 409)
 	call("h", "POST", thread+"/resolve", reply, 409)
 	check(call("h", "POST", thread+"/reply", answer, 200), `"version":3`)
-	checkEvents(id, "create", "decide", "reply")
+	checkEvents(id, "create", "decide")
 	stored, err := s.In("w").Get(context.Background(), "w", ThreadID(id))
 	if err != nil || len(stored.Entries) != 3 || len(stored.Answers) != 1 || stored.Answers[0].Assurance != Direct {
 		t.Fatal(stored, err)

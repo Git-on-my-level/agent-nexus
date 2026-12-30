@@ -47,20 +47,24 @@ func (h api) human(x Human, w WorkspaceID, r *http.Request) (any, error) {
 		for _, t := range page.Threads {
 			list = append(list, summary(t))
 		}
-		return obj{"threads": list, "next_cursor": page.Next, "counts": page.Counts, "agents": recipients(page.Threads, roster), "default_recipient_actor_id": ""}, err
+		return obj{"threads": list, "next_cursor": page.Next, "counts": page.MailboxCounts(), "agents": recipients(page.Threads, roster), "default_recipient_actor_id": ""}, err
 	}
 	if r.Method == "POST" {
 		var in struct {
-			Key     string    `json:"request_key"`
-			Body    string    `json:"body"`
-			Text    string    `json:"response_text"`
-			Note    string    `json:"note"`
-			Until   time.Time `json:"until"`
-			Version int64     `json:"version"`
-			Item    AskID     `json:"inbox_item_id"`
+			Key         string    `json:"request_key"`
+			Body        string    `json:"body"`
+			Text        string    `json:"response_text"`
+			Note        string    `json:"note"`
+			Until       time.Time `json:"until"`
+			Version     int64     `json:"version"`
+			OptionID    string    `json:"option_id"`
+			Comment     string    `json:"comment"`
+			Revision    int64     `json:"proposal_revision"`
+			ReturnAfter *int64    `json:"return_after_seconds"`
+			Item        AskID     `json:"inbox_item_id"`
 		}
 		// Include the whole journaled payload in the request fingerprint,
-		// including choice metadata and notes not used by the transition.
+		// including client-side metadata outside the transition fields.
 		var payload map[string]json.RawMessage
 		if r.ContentLength != 0 && (decode(r, &payload) != nil || json.Unmarshal(pack(payload), &in) != nil) {
 			return nil, Invalid
@@ -74,12 +78,16 @@ func (h api) human(x Human, w WorkspaceID, r *http.Request) (any, error) {
 			in.Body = in.Text
 		case "resolve", "snooze", "reopen":
 			in.Body = in.Note
+		case "note":
+			if in.Body == "" {
+				in.Body = in.Note
+			}
 		case "reply":
 			action = "respond"
 		default:
 			return nil, Forbidden
 		}
-		if _, err := s.Apply(ctx, id, Event{Kind: action, Body: in.Body, Until: in.Until, Version: in.Version, RequestKey: in.Key, requestBody: payload}); err != nil {
+		if _, err := s.Apply(ctx, id, Event{Kind: action, Body: in.Body, Until: in.Until, Version: in.Version, RequestKey: in.Key, requestBody: payload, OptionID: in.OptionID, Comment: in.Comment, ProposalRevision: in.Revision, ReturnAfterSeconds: in.ReturnAfter}); err != nil {
 			return nil, err
 		}
 	}
@@ -87,6 +95,10 @@ func (h api) human(x Human, w WorkspaceID, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	return detail(t, roster), nil
+}
+func detail(t Thread, roster []Agent) obj {
+	id := t.ID
 	best, _ := Effective(t.Answers)
 	open := t.ClosedAt == nil && t.AskID != "" && best.Assurance != Direct
 	entries := []obj{}
@@ -112,14 +124,28 @@ func (h api) human(x Human, w WorkspaceID, r *http.Request) (any, error) {
 			row["recommendation_why"] = q.Why
 			row["alternatives"] = q.Options
 			row["review_links"] = q.Links
-			row["revision"] = 0
+			row["revision"] = t.ProposalRevision
+			row["proposal_revision"] = t.ProposalRevision
+			row["supports_replies"] = t.SupportsReplies
+			row["options"] = q.Options
+			row["if_no_answer"] = q.IfNoAnswer
+			row["expires_at"] = q.ExpiresAt
+			row["expired"] = t.Expired
+			row["evidence"] = q.Evidence
+			if len(q.LintWarnings) > 0 {
+				row["lint_warnings"] = q.LintWarnings
+			}
 		case "decide", "relay", "witness":
 			row["kind"] = "decision"
 			row["proposal_event_id"] = string(id) + ":0"
 			row["chosen_text"] = e.Body
+			ans := t.decisions[int64(i+1)]
+			row["option_id"], row["comment"], row["proposal_revision"], row["response_text"] = ans.OptionID, ans.Comment, ans.ProposalRevision, ans.Text
 			row["outcome"] = e.Kind
 			row["assurance"] = map[string]string{"decide": "direct", "relay": "relayed", "witness": "witnessed"}[e.Kind]
-			row["can_correct"] = open && (e.Kind == "witness" || best.Assurance == Relayed)
+			row["can_correct"] = open && int64(i+1) > t.answerFloor && (e.Kind == "witness" || best.Assurance == Relayed)
+		case "note", "revise":
+			row["kind"], row["body"] = e.Kind, e.Body
 		case "reply", "tell":
 			row["kind"] = "message"
 			row["body"] = e.Body
@@ -132,7 +158,7 @@ func (h api) human(x Human, w WorkspaceID, r *http.Request) (any, error) {
 		}
 		entries = append(entries, row)
 	}
-	return obj{"thread": summary(t), "agents": recipients([]Thread{t}, roster), "participants": []any{}, "summary_text": "", "resolved_at": t.ClosedAt, "resolved_by": nil, "child_threads": []any{}, "entries": entries}, nil
+	return obj{"thread": summary(t), "agents": recipients([]Thread{t}, roster), "participants": []any{}, "summary_text": "", "resolved_at": t.ClosedAt, "resolved_by": nil, "child_threads": []any{}, "entries": entries}
 }
 
 // Desk delivers through its durable outbox. The owner can receive a
@@ -145,6 +171,19 @@ func owner(t Thread) obj {
 	a := recipient(Agent{t.Agent, t.Workspace})
 	if t.Last.Actor.Kind == "agent" && t.Last.Actor.ID == string(t.Agent) {
 		a["last_signal_at"] = t.Last.At
+	}
+	if t.lastUsed != nil {
+		a["last_signal_at"] = t.lastUsed
+	}
+	if t.SupportsReplies {
+		switch {
+		case t.lastUsed != nil && time.Since(*t.lastUsed) < 90*time.Second:
+			a["wake_state"] = "online"
+		case t.webhookOnline:
+			a["wake_state"] = "online_webhook"
+		default:
+			a["wake_state"] = "offline"
+		}
 	}
 	return a
 }
@@ -170,10 +209,21 @@ func recipients(threads []Thread, roster []Agent) []obj {
 }
 
 func summary(t Thread) obj {
-	open := t.AskID != "" && t.ClosedAt == nil && t.Turn == "needs_human"
+	now := time.Now()
+	t.refresh(now)
+	open := t.AskID != "" && t.ClosedAt == nil && (t.Turn == "needs_human" || t.OverdueReason != "")
 	item := AskID("")
 	if open {
 		item = t.AskID
 	}
-	return obj{"thread_id": t.ID, "workspace_id": t.Workspace, "ref": "thread:" + string(t.ID), "subject": t.Ask.Title, "subject_ref": t.Ask.Subject, "mailbox": t.Mailbox(time.Now()), "turn": t.Turn, "unread": open, "turn_count": t.Version, "version": t.Version, "owner_agent": owner(t), "last_actor": t.Last.Actor, "last_activity_at": t.Last.At, "last_preview": t.Last.Body, "priority": "normal", "decide_by": nil, "overdue_for_seconds": 0, "snoozed_until": t.SnoozedUntil, "has_open_proposal": open, "open_inbox_item_id": item, "stakes": nil, "blocks_count": 0, "subject_item": nil, "spawned_from": nil, "delivery": nil}
+	out := obj{
+		"supports_replies": t.SupportsReplies, "proposal_revision": t.ProposalRevision,
+		"follow_up_pickup_due_at": t.FollowUpPickupDueAt, "follow_up_due_at": t.FollowUpDueAt, "follow_up_picked_up_at": t.FollowUpPickedUpAt,
+		"overdue_reason": t.OverdueReason, "close_reason": t.CloseReason, "closed_at": t.ClosedAt, "if_no_answer": t.Ask.IfNoAnswer, "expires_at": t.Ask.ExpiresAt,
+		"expired": t.Expired, "evidence": t.Ask.Evidence, "options": t.Ask.Options,
+		"thread_id": t.ID, "workspace_id": t.Workspace, "ref": "thread:" + string(t.ID), "subject": t.Ask.Title, "subject_ref": t.Ask.Subject, "mailbox": t.Mailbox(now), "turn": t.Turn, "unread": open, "turn_count": t.Version, "version": t.Version, "owner_agent": owner(t), "last_actor": t.Last.Actor, "last_activity_at": t.Last.At, "last_preview": t.Last.Body, "priority": "normal", "decide_by": nil, "overdue_for_seconds": 0, "snoozed_until": t.SnoozedUntil, "has_open_proposal": open, "open_inbox_item_id": item, "stakes": nil, "blocks_count": 0, "subject_item": nil, "spawned_from": nil, "delivery": nil}
+	if len(t.Ask.LintWarnings) > 0 {
+		out["lint_warnings"] = t.Ask.LintWarnings
+	}
+	return out
 }

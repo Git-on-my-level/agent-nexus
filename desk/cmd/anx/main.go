@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-var version = "v2.0.0"
+var version = "v2.1.0"
 
 func main() {
 	if err := run(os.Args[1:], os.Getenv, os.Stdin, os.Stdout, os.Stderr); err != nil {
@@ -32,6 +32,13 @@ const usage = `anx [flags] command arguments
   witness ASK [EVIDENCE]
   reply THREAD BODY      uses a human credential
   await ASK[,ASK...]
+  events [--after N] [--wait 30s]
+  listen [--after N] [--cursor-file PATH] [--exec CMD] [--max-per-thread-day N]
+  thread ID
+  reply-agent ID BODY [--version N]
+  revise ID -            JSON on stdin
+  webhook set URL | get | delete
+  mcp                    stdio MCP server
   withdraw ASK [REASON]
   dash push SLUG FILE    snapshot JSON, - for stdin
   dash get [SLUG]
@@ -77,6 +84,18 @@ func run(argv []string, getenv func(string) string, stdin io.Reader, stdout, std
 		return errors.New("set ANX_DESK_TOKEN or --token")
 	}
 	args := fs.Args()
+	client := deskClient{strings.TrimRight(*base, "/") + "/v2/" + url.PathEscape(*workspace), *token}
+	if len(args) > 0 {
+		switch args[0] {
+		case "mcp":
+			if len(args) != 1 {
+				return errors.New(usage)
+			}
+			return client.mcp(stdin, stdout)
+		case "events", "listen":
+			return client.listen(args, stdout, stderr)
+		}
+	}
 	if len(args) < 2 {
 		return errors.New(usage)
 	}
@@ -88,7 +107,7 @@ func run(argv []string, getenv func(string) string, stdin io.Reader, stdout, std
 		}
 		return ""
 	}
-	path := "/v2/" + url.PathEscape(*workspace)
+	path := ""
 	method := "POST"
 	payload := map[string]any{}
 	read := func(name string) error {
@@ -113,6 +132,57 @@ func run(argv []string, getenv func(string) string, stdin io.Reader, stdout, std
 		return nil
 	}
 	switch command {
+	case "thread":
+		if len(args) != 0 {
+			return errors.New(usage)
+		}
+		path = "/asks/" + url.PathEscape(id)
+		method = "GET"
+	case "reply-agent", "revise":
+		if len(args) == 0 {
+			return errors.New(usage)
+		}
+		path = "/asks/" + url.PathEscape(id)
+		if command == "reply-agent" {
+			flags := flag.NewFlagSet("reply-agent", flag.ContinueOnError)
+			flags.SetOutput(stderr)
+			v := flags.Int64("version", 0, "current thread version")
+			if flags.Parse(args[1:]) != nil || flags.NArg() != 0 || *v < 0 {
+				return errors.New(usage)
+			}
+			if *v != 0 {
+				payload["version"] = *v
+			}
+			payload["body"] = args[0]
+			path += "/reply"
+		} else {
+			if len(args) != 1 || args[0] != "-" {
+				return errors.New(usage)
+			}
+			if err := read("-"); err != nil {
+				return err
+			}
+			path += "/revise"
+		}
+		if *key != "" {
+			payload["request_key"] = *key
+		}
+		if payload["request_key"] == nil {
+			payload["request_key"] = uuid.NewString()
+		}
+	case "webhook":
+		path = "/webhook"
+		switch {
+		case id == "set" && len(args) == 1:
+			method = "PUT"
+			payload["url"] = args[0]
+		case id == "get" && len(args) == 0:
+			method = "GET"
+		case id == "delete" && len(args) == 0:
+			method = "DELETE"
+		default:
+			return errors.New(usage)
+		}
 	case "ask", "tell":
 		if len(args) > 1 {
 			return errors.New(usage)
@@ -177,19 +247,25 @@ func run(argv []string, getenv func(string) string, stdin io.Reader, stdout, std
 	default:
 		return errors.New(usage)
 	}
+	return client.send(method, path, payload, stdout, *raw)
+}
+
+type deskClient struct{ base, token string }
+
+func (c deskClient) send(method, path string, payload map[string]any, stdout io.Writer, raw bool) error {
 	var body io.Reader
-	if method != "GET" {
+	if method != "GET" && method != "DELETE" {
 		data, err := json.Marshal(payload)
 		if err != nil {
 			return err
 		}
 		body = bytes.NewReader(data)
 	}
-	req, err := http.NewRequest(method, strings.TrimRight(*base, "/")+path, body)
+	req, err := http.NewRequest(method, c.base+path, body)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+*token)
+	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Content-Type", "application/json")
 	client := http.Client{Timeout: 40 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
@@ -209,7 +285,7 @@ func run(argv []string, getenv func(string) string, stdin io.Reader, stdout, std
 		return err
 	}
 	enc := json.NewEncoder(stdout)
-	if !*raw {
+	if !raw {
 		enc.SetIndent("", "  ")
 	}
 	return enc.Encode(result)

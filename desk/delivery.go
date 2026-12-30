@@ -20,7 +20,7 @@ func (s *scope) Claim(ctx context.Context, a AgentID, now time.Time) (o OutboxEv
 		}
 		var data []byte
 		var attempts int
-		err := tx.QueryRow(`SELECT data,attempts FROM desk_deliveries d JOIN desk_outbox USING(workspace_id,id) WHERE d.workspace_id=? AND agent_id=? AND status IN ('recorded','delivered') AND next_attempt_at<=? ORDER BY next_attempt_at,id LIMIT 1`, s.w, a, now.UnixNano()).Scan(&data, &attempts)
+		err := tx.QueryRow(`SELECT data,attempts FROM desk_deliveries d JOIN desk_outbox USING(workspace_id,id) WHERE d.workspace_id=? AND d.agent_id=? AND status IN ('recorded','delivered') AND next_attempt_at<=? ORDER BY next_attempt_at,id LIMIT 1`, s.w, a, now.UnixNano()).Scan(&data, &attempts)
 		if err == sql.ErrNoRows {
 			empty = true
 			return nil

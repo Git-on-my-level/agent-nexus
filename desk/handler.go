@@ -18,7 +18,7 @@ type api struct {
 func Handler(s Store, a Authenticator) http.Handler {
 	h := api{s, a}
 	m := http.NewServeMux()
-	for _, route := range []string{"POST /asks", "GET /asks", "GET /asks/open-count", "POST /asks/{id}/withdraw", "POST /asks/{id}/relay", "POST /asks/{id}/witness", "POST /tells", "POST /tells/{id}/withdraw", "POST /deliveries/claim", "POST /deliveries/{id}/ack", "PUT /dashboards/{slug}", "GET /dashboards/{slug}", "GET /dashboards"} {
+	for _, route := range []string{"GET /events", "GET /asks/{id}", "POST /asks/{id}/reply", "POST /asks/{id}/revise", "GET /webhook", "PUT /webhook", "DELETE /webhook", "POST /asks", "GET /asks", "GET /asks/open-count", "POST /asks/{id}/withdraw", "POST /asks/{id}/relay", "POST /asks/{id}/witness", "POST /tells", "POST /tells/{id}/withdraw", "POST /deliveries/claim", "POST /deliveries/{id}/ack", "PUT /dashboards/{slug}", "GET /dashboards/{slug}", "GET /dashboards"} {
 		method, path, _ := strings.Cut(route, " ")
 		m.HandleFunc(method+" /v2/{workspace}"+path, h.handle)
 	}
@@ -36,6 +36,7 @@ func decode(r *http.Request, v any) error {
 	}
 	return nil
 }
+
 type ValidationError struct {
 	Details []string
 }
@@ -79,6 +80,15 @@ func (h api) handle(w http.ResponseWriter, r *http.Request) {
 				code = 500
 			}
 			body := obj{"error": http.StatusText(code)}
+			var lint *LintError
+			var stale *staleVersion
+			if errors.As(err, &lint) {
+				code = 422
+				body = obj{"error": lint.Error(), "findings": lint.Findings}
+			}
+			if errors.As(err, &stale) {
+				body = obj{"error": "conflict", "current_version": stale.current, "entries_since": stale.entries}
+			}
 			var ve *ValidationError
 			if errors.As(err, &ve) && len(ve.Details) > 0 {
 				body["details"] = ve.Details
