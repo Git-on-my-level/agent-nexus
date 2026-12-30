@@ -329,3 +329,214 @@ describe("narrow container", () => {
     expect(chart.getOption().yAxis[0].nameLocation).toBe("end");
   });
 });
+
+describe("bidirectional chart to legend highlight", () => {
+  it("enables line stroke events on observed and projected halves", () => {
+    const built = buildReportChartOption(limits());
+    expect(built.series).toHaveLength(4);
+    for (const s of built.series) expect(s.triggerEvent).toBe(true);
+  });
+
+  it.each(["observed", "projected"])(
+    "hovering and clicking the %s half of a dashedAfter line highlights and pins its legend pill",
+    async (half) => {
+      const { view, chart, settle } = await draw(limits());
+      const codexBtn = view.getByRole("button", { name: CODEX });
+      const claudeBtn = view.getByRole("button", { name: CLAUDE });
+      const type = half === "observed" ? "solid" : "dashed";
+      const path = chart
+        .getZr()
+        .storage.getDisplayList(true)
+        .find(
+          (el) =>
+            el.type === "ec-polyline" &&
+            el.style.stroke === colors[0] &&
+            el.style.lineDash === type,
+        );
+      expect(path).toBeTruthy();
+
+      const { handler } = chart.getZr();
+      handler.dispatchToElement({ target: path }, "mouseover", {});
+      await settle();
+      expect(codexBtn.classList.contains("chart-legend__item--active")).toBe(
+        true,
+      );
+      expect(claudeBtn.classList.contains("chart-legend__item--muted")).toBe(
+        true,
+      );
+
+      handler.dispatchToElement({ target: path }, "mouseout", {});
+      await settle();
+      expect(codexBtn.classList.contains("chart-legend__item--active")).toBe(
+        false,
+      );
+      expect(claudeBtn.classList.contains("chart-legend__item--muted")).toBe(
+        false,
+      );
+
+      handler.dispatchToElement({ target: path }, "click", {});
+      await settle();
+      expect(codexBtn.getAttribute("aria-pressed")).toBe("true");
+      expect(codexBtn.classList.contains("chart-legend__item--active")).toBe(
+        true,
+      );
+      expect(claudeBtn.classList.contains("chart-legend__item--muted")).toBe(
+        true,
+      );
+      expectWhole(linesOf(view, 0), crisp);
+      expectWhole(linesOf(view, 1), muted);
+
+      // Clicking the same line again unpins cleanly.
+      handler.dispatchToElement({ target: path }, "click", {});
+      await settle();
+      expect(codexBtn.getAttribute("aria-pressed")).toBe("false");
+      expect(codexBtn.classList.contains("chart-legend__item--active")).toBe(
+        false,
+      );
+      expect(claudeBtn.classList.contains("chart-legend__item--muted")).toBe(
+        false,
+      );
+    },
+  );
+
+  it("syncs bar hover and click to the matching legend pill", async () => {
+    const { view, chart, settle } = await draw({
+      option: {
+        xAxis: { type: "category", data: ["Mon", "Tue"] },
+        yAxis: { type: "value" },
+        series: [
+          { type: "bar", name: "Opened", data: [3, 5] },
+          { type: "bar", name: "Closed", data: [2, 4] },
+        ],
+      },
+    });
+    const openedBtn = view.getByRole("button", { name: "Opened" });
+    const closedBtn = view.getByRole("button", { name: "Closed" });
+    const rect = chart
+      .getZr()
+      .storage.getDisplayList(true)
+      .find(
+        (el) =>
+          el.type === "rect" &&
+          el.style?.fill?.toLowerCase() === colors[1].toLowerCase(),
+      );
+    expect(rect).toBeTruthy();
+
+    const { handler } = chart.getZr();
+    handler.dispatchToElement({ target: rect }, "mouseover", {});
+    await settle();
+    expect(closedBtn.classList.contains("chart-legend__item--active")).toBe(
+      true,
+    );
+    expect(openedBtn.classList.contains("chart-legend__item--muted")).toBe(
+      true,
+    );
+
+    handler.dispatchToElement({ target: rect }, "click", {});
+    await settle();
+    expect(closedBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(
+      chart.getOption().series.map((entry) => entry.itemStyle.opacity ?? 1),
+    ).toEqual([0.22, 1]);
+
+    handler.dispatchToElement({ target: rect }, "click", {});
+    await settle();
+    expect(closedBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(
+      chart.getOption().series.map((entry) => entry.itemStyle.opacity ?? 1),
+    ).toEqual([1, 1]);
+  });
+
+  it("syncs pie slice hover and click to the matching legend pill", async () => {
+    const { view, chart, settle } = await draw({
+      option: {
+        series: [
+          {
+            type: "pie",
+            name: "State",
+            data: [
+              { name: "Done", value: 3 },
+              { name: "Open", value: 2 },
+            ],
+          },
+        ],
+      },
+    });
+    const doneBtn = view.getByRole("button", { name: "Done" });
+    const openBtn = view.getByRole("button", { name: "Open" });
+    const sector = chart
+      .getZr()
+      .storage.getDisplayList(true)
+      .find(
+        (el) =>
+          el.type === "sector" &&
+          el.style?.fill?.toLowerCase() === colors[1].toLowerCase(),
+      );
+    expect(sector).toBeTruthy();
+
+    const { handler } = chart.getZr();
+    handler.dispatchToElement({ target: sector }, "mouseover", {});
+    await settle();
+    expect(openBtn.classList.contains("chart-legend__item--active")).toBe(true);
+    expect(doneBtn.classList.contains("chart-legend__item--muted")).toBe(true);
+
+    handler.dispatchToElement({ target: sector }, "click", {});
+    await settle();
+    expect(openBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(openBtn.classList.contains("chart-legend__item--active")).toBe(true);
+    expect(doneBtn.classList.contains("chart-legend__item--muted")).toBe(true);
+
+    handler.dispatchToElement({ target: sector }, "click", {});
+    await settle();
+    expect(openBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(openBtn.classList.contains("chart-legend__item--active")).toBe(
+      false,
+    );
+  });
+
+  it("syncs graph node hover and click to its category legend pill", async () => {
+    const { view, chart, settle } = await draw({
+      option: {
+        series: [
+          {
+            type: "graph",
+            name: "Deps",
+            layout: "none",
+            categories: [{ name: "Core" }, { name: "UI" }],
+            data: [
+              { id: "api", name: "api", x: 10, y: 10, category: 0 },
+              { id: "web", name: "web", x: 80, y: 10, category: 1 },
+            ],
+            links: [{ source: "api", target: "web" }],
+          },
+        ],
+      },
+    });
+    const coreBtn = view.getByRole("button", { name: "Core" });
+    const uiBtn = view.getByRole("button", { name: "UI" });
+    const node = chart
+      .getZr()
+      .storage.getDisplayList(true)
+      .find(
+        (el) =>
+          el.type !== "tspan" &&
+          el.style?.fill?.toLowerCase() === colors[1].toLowerCase(),
+      );
+    expect(node).toBeTruthy();
+
+    const { handler } = chart.getZr();
+    handler.dispatchToElement({ target: node }, "mouseover", {});
+    await settle();
+    expect(uiBtn.classList.contains("chart-legend__item--active")).toBe(true);
+    expect(coreBtn.classList.contains("chart-legend__item--muted")).toBe(true);
+
+    handler.dispatchToElement({ target: node }, "click", {});
+    await settle();
+    expect(uiBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(uiBtn.classList.contains("chart-legend__item--active")).toBe(true);
+
+    handler.dispatchToElement({ target: node }, "click", {});
+    await settle();
+    expect(uiBtn.getAttribute("aria-pressed")).toBe("false");
+  });
+});
