@@ -8,7 +8,10 @@ import {
   reportTooltipModel,
   TOOLTIP_SERIES_LIMIT,
 } from "../../src/lib/reportChartInteraction.js";
-import { REPORT_CHART_PALETTES } from "../../src/lib/visualReportCharts.js";
+import {
+  REPORT_CHART_PALETTES,
+  assignSeriesColors,
+} from "../../src/lib/visualReportCharts.js";
 
 const DARK_BG = "#0b0d12";
 
@@ -81,15 +84,20 @@ describe("reportLegendModel", () => {
     },
   });
 
-  it("lists one item per series, coloured from the theme ramp", () => {
+  it("lists one item per series, deterministically coloured from the theme ramp", () => {
     const model = reportLegendModel(seriesChart(2), DARK_BG);
+    const expected = assignSeriesColors(
+      ["Series 1", "Series 2"],
+      REPORT_CHART_PALETTES.ocean.dark,
+    );
     expect(model.show).toBe(true);
     expect(model.items.map((item) => item.name)).toEqual([
       "Series 1",
       "Series 2",
     ]);
-    expect(model.items[0].color).toBe(REPORT_CHART_PALETTES.ocean.dark[0]);
-    expect(model.items[1].color).toBe(REPORT_CHART_PALETTES.ocean.dark[1]);
+    expect(model.items[0].color).toBe(expected.get("Series 1"));
+    expect(model.items[1].color).toBe(expected.get("Series 2"));
+    expect(model.items[0].color).not.toBe(model.items[1].color);
   });
 
   it("hides a single-series legend that would only repeat the title", () => {
@@ -149,13 +157,23 @@ describe("reportLegendModel", () => {
 
   it("follows the surface for its colours", () => {
     const light = reportLegendModel(seriesChart(2), "#ffffff");
-    expect(light.items[0].color).toBe(REPORT_CHART_PALETTES.ocean.light[0]);
+    expect(REPORT_CHART_PALETTES.ocean.light).toContain(light.items[0].color);
+    expect(light.items[0].color).toBe(
+      assignSeriesColors(
+        ["Series 1", "Series 2"],
+        REPORT_CHART_PALETTES.ocean.light,
+      ).get("Series 1"),
+    );
   });
 
-  it("cycles colours when there are more series than ramp entries", () => {
+  it("stays within the ramp when there are more series than ramp entries", () => {
     const count = REPORT_CHART_PALETTES.ocean.dark.length;
     const model = reportLegendModel(seriesChart(count + 2), DARK_BG);
-    expect(model.items[count].color).toBe(REPORT_CHART_PALETTES.ocean.dark[0]);
+    expect(model.items).toHaveLength(count + 2);
+    for (const item of model.items)
+      expect(REPORT_CHART_PALETTES.ocean.dark).toContain(item.color);
+    // All 12 ramp slots are utilized before falling back.
+    expect(new Set(model.items.map((item) => item.color)).size).toBe(count);
   });
 
   it("returns nothing for a chart with no series", () => {

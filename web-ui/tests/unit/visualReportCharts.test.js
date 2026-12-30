@@ -208,10 +208,15 @@ describe("bounded ECharts report vocabulary", () => {
     const data = fromExample("graph");
     expect(validateReportChart(data)).toEqual([]);
     const option = buildReportChartOption(data);
-    expect(option.series[0].categories).toEqual([
-      { name: "Stage" },
-      { name: "Project" },
+    expect(option.series[0].categories.map((c) => c.name)).toEqual([
+      "Stage",
+      "Project",
     ]);
+    expect(option.series[0].categories[0].itemStyle.color).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(option.series[0].categories[1].itemStyle.color).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(option.series[0].categories[0].itemStyle.color).not.toBe(
+      option.series[0].categories[1].itemStyle.color,
+    );
     expect(option.series[0].data[1].category).toBe(1);
     // The categories still drive the legend, but the Svelte one renders it.
     expect(option.legend.show).toBe(false);

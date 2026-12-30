@@ -14,7 +14,11 @@
  * reports, so they are never assembled into markup.
  */
 
-import { reportSeriesColors } from "./visualReportCharts.js";
+import {
+  assignSeriesColors,
+  neutralSeriesColor,
+  reportSeriesColors,
+} from "./visualReportCharts.js";
 
 /** Series listed after the lead before they collapse into "+k more". */
 export const TOOLTIP_SERIES_LIMIT = 4;
@@ -90,35 +94,45 @@ export function reportLegendModel(data, background) {
   if (!series.length) return { show: false, items: [] };
 
   const colors = reportSeriesColors(data?.palette ?? "ocean", background);
-  const color = (index) => colors[index % colors.length];
+  const neutralColor = neutralSeriesColor(background);
   const first = series[0];
 
   let items = [];
   if (first.type === "pie") {
-    items = (Array.isArray(first.data) ? first.data : []).map(
-      (slice, index) => ({
-        key: `slice:${index}`,
-        name: String(slice?.name ?? `Slice ${index + 1}`),
-        color: color(index),
-        seriesIndex: 0,
-        dataName: String(slice?.name ?? ""),
-      }),
+    const slices = Array.isArray(first.data) ? first.data : [];
+    const names = slices.map((slice, index) =>
+      String(slice?.name ?? `Slice ${index + 1}`),
     );
+    const assigned = assignSeriesColors(names, colors, { neutralColor });
+    items = slices.map((slice, index) => ({
+      key: `slice:${index}`,
+      name: names[index],
+      color: assigned.get(names[index]) ?? colors[index % colors.length],
+      seriesIndex: 0,
+      dataName: String(slice?.name ?? ""),
+    }));
   } else if (first.type === "graph" && first.categories !== undefined) {
-    items = (Array.isArray(first.categories) ? first.categories : []).map(
-      (category, index) => ({
-        key: `category:${index}`,
-        name: String(category?.name ?? `Group ${index + 1}`),
-        color: color(index),
-        seriesIndex: 0,
-        dataName: String(category?.name ?? ""),
-      }),
+    const categories = Array.isArray(first.categories) ? first.categories : [];
+    const names = categories.map((category, index) =>
+      String(category?.name ?? `Group ${index + 1}`),
     );
+    const assigned = assignSeriesColors(names, colors, { neutralColor });
+    items = categories.map((category, index) => ({
+      key: `category:${index}`,
+      name: names[index],
+      color: assigned.get(names[index]) ?? colors[index % colors.length],
+      seriesIndex: 0,
+      dataName: String(category?.name ?? ""),
+    }));
   } else {
+    const names = series.map((entry, index) =>
+      String(entry?.name ?? `Series ${index + 1}`),
+    );
+    const assigned = assignSeriesColors(names, colors, { neutralColor });
     items = series.map((entry, index) => ({
       key: `series:${index}`,
-      name: String(entry?.name ?? `Series ${index + 1}`),
-      color: color(index),
+      name: names[index],
+      color: assigned.get(names[index]) ?? colors[index % colors.length],
       seriesIndex: index,
     }));
   }
