@@ -41,7 +41,7 @@ func TestTransition(t *testing.T) {
 	closed, _, _ := apply(open, "resolve")
 	tell, _, _ := apply(Thread{}, "tell")
 	for i, th := range []Thread{{}, open, snoozed, waiting, relay, witness, direct, closed, tell} {
-		for k, states := range map[string]string{"create": "100000000", "tell": "100000000", "reply": "011111101", "decide": "011111000", "relay": "011100000", "witness": "000010000", "withdraw": "011100000", "snooze": "011111101", "resolve": "011111101", "reopen": "000000010"} {
+		for k, states := range map[string]string{"create": "100000000", "tell": "100000000", "reply": "011111101", "decide": "011111000", "relay": "011100000", "witness": "000010000", "withdraw": "011100001", "snooze": "011111101", "resolve": "011111101", "reopen": "000000010"} {
 			_, _, err := apply(th, k)
 			if (err == nil) != (states[i] == '1') {
 				t.Errorf("%d %s %v", i, k, err)
