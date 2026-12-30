@@ -1,5 +1,6 @@
 <script>
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
+  import { scrollEdges } from "$lib/actions/scrollEdges.js";
   import { tooltip } from "$lib/actions/tooltip.js";
   import {
     buildTooltipElement,
@@ -8,6 +9,11 @@
     reportTooltipModel,
   } from "$lib/reportChartInteraction.js";
   import {
+    highlightsByName,
+    seriesEmphasisPatch,
+  } from "$lib/reportChartEmphasis.js";
+  import {
+    NARROW_CHART_WIDTH,
     buildReportChartOption,
     reportChartRows,
   } from "$lib/visualReportCharts.js";
@@ -19,7 +25,8 @@
   let ready = $state(false);
   let appearance = $state({});
   let chart = $state(null);
-  const option = $derived(buildReportChartOption(data, appearance));
+  let narrow = $state(false);
+  const option = $derived(buildReportChartOption(data, appearance, { narrow }));
   const table = $derived(reportChartRows(data));
 
   /**
@@ -81,32 +88,62 @@
     if (rebuilt) live.replaceChildren(...rebuilt.childNodes);
   }
 
+  /** What the current chart instance shows highlighted. */
+  let drawnKey = "";
+
   /**
-   * Highlight the active series and mute the others. Downplay runs before
-   * highlight so ECharts' `emphasis.focus: "series"` is never cleared by a
-   * later series' downplay. With nothing active every series is downplayed back
-   * to its normal state, so unpinning restores the chart cleanly.
+   * Highlight the active series and mute the others. Series are restyled by
+   * name, so both halves of a `dashedAfter` line act as one; pie slices use
+   * ECharts' own highlight. With nothing active the chart is as first drawn.
    */
   $effect(() => {
     const instance = chart;
     const key = activeKey;
-    if (!instance || !legend.show) return;
+    if (!instance || key === drawnKey) return;
+    drawnKey = key;
+    const drawn = untrack(() => option);
+    const items = untrack(() => legend.items);
+    if (highlightsByName(drawn.series[0])) {
+      const name = items.find((item) => item.key === key)?.name ?? "";
+      instance.setOption({ series: seriesEmphasisPatch(drawn, name) });
+      return;
+    }
     const targetFor = (item) =>
       item.dataName
         ? { seriesIndex: item.seriesIndex, name: item.dataName }
         : { seriesName: item.name };
-    let active = null;
-    for (const item of legend.items) {
-      if (key && item.key === key) active = item;
-      else instance.dispatchAction({ type: "downplay", ...targetFor(item) });
-    }
-    if (active) {
+    // Highlight runs last so no later downplay clears it.
+    const active = items.find((item) => item.key === key);
+    for (const item of items)
+      if (item !== active)
+        instance.dispatchAction({ type: "downplay", ...targetFor(item) });
+    if (active)
       instance.dispatchAction({ type: "highlight", ...targetFor(active) });
-    }
   });
 
+  /** The legend key of a rendered series, whichever half it is. */
+  function keyOfSeries(index) {
+    const entry = option?.series[index];
+    if (!legend.show || !highlightsByName(entry)) return "";
+    return legend.items.find((item) => item.name === entry.name)?.key ?? "";
+  }
+
+  function clearHighlight() {
+    pinnedKey = "";
+    hoveredKey = "";
+  }
+
+  function measure(element) {
+    if (element.clientWidth > 0)
+      narrow = element.clientWidth < NARROW_CHART_WIDTH;
+  }
+
   function togglePin(key) {
-    pinnedKey = pinnedKey === key ? "" : key;
+    if (pinnedKey === key) clearHighlight();
+    else {
+      hoveredKey = "";
+      pinnedKey = key;
+    }
   }
 
   onMount(() => {
@@ -125,7 +162,10 @@
         }).map(([key, token]) => [key, style.getPropertyValue(token).trim()]),
       );
     };
-    if (host) readAppearance();
+    if (host) {
+      readAppearance();
+      measure(host);
+    }
     const themeObserver = new MutationObserver(readAppearance);
     themeObserver.observe(document.documentElement, {
       attributes: true,
@@ -150,6 +190,7 @@
     let observer;
     const element = host;
     const resize = () => {
+      measure(element);
       if (element.clientWidth > 0)
         instance?.resize({
           width: element.clientWidth,
@@ -171,13 +212,22 @@
         const next = Number.isInteger(event?.seriesIndex)
           ? event.seriesIndex
           : null;
+        const pointerType =
+          event?.event?.pointerType ?? event?.event?.event?.pointerType;
+        if (pointerType !== "touch") hoveredKey = keyOfSeries(next);
         if (next === hoveredSeriesIndex) return;
         hoveredSeriesIndex = next;
         refreshVisibleTooltip();
       });
+      instance.on("mouseout", () => (hoveredKey = ""));
       instance.on("globalout", () => {
         hoveredSeriesIndex = null;
+        hoveredKey = "";
         lastPoints = null;
+      });
+      // Touch has no pointer to move away: a tap on empty chart clears.
+      instance.getZr().on("click", (event) => {
+        if (!event.target) clearHighlight();
       });
       if (typeof ResizeObserver !== "undefined") {
         observer = new ResizeObserver(resize);
@@ -186,6 +236,7 @@
       window.addEventListener("resize", resize);
       failed = false;
       ready = true;
+      drawnKey = "";
       chart = instance;
     } catch {
       failed = true;
@@ -241,9 +292,17 @@
               class:chart-legend__item--pinned={pinnedKey === item.key}
               aria-pressed={pinnedKey === item.key}
               onclick={() => togglePin(item.key)}
-              onmouseenter={() => (hoveredKey = item.key)}
-              onmouseleave={() => (hoveredKey = "")}
-              onfocus={() => (hoveredKey = item.key)}
+              onpointerenter={(event) => {
+                if (event.pointerType === "mouse") hoveredKey = item.key;
+              }}
+              onpointerleave={(event) => {
+                if (event.pointerType === "mouse") hoveredKey = "";
+              }}
+              onfocus={(event) => {
+                // A tap also focuses; only keyboard focus previews.
+                if (event.currentTarget.matches(":focus-visible"))
+                  hoveredKey = item.key;
+              }}
               onblur={() => (hoveredKey = "")}
             >
               <span
@@ -268,6 +327,7 @@
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <div
         class="chart-table-scroll"
+        use:scrollEdges
         tabindex="0"
         role="region"
         aria-label={`${title} data`}
@@ -320,9 +380,6 @@
     }
     .chart-data {
       margin-top: 8px;
-    }
-    summary {
-      padding: 7px 0;
     }
   }
   .chart-unavailable {
@@ -422,10 +479,16 @@
     font-size: 11px;
     cursor: pointer;
   }
-  .chart-legend__item:hover,
   .chart-legend__item--pinned {
     color: var(--fg);
     background: var(--bg-soft);
+  }
+  /* A tap leaves :hover behind on touch, which would read as still pinned. */
+  @media (hover: hover) {
+    .chart-legend__item:hover {
+      color: var(--fg);
+      background: var(--bg-soft);
+    }
   }
   .chart-legend__item:focus-visible {
     outline: 2px solid var(--accent-solid);
@@ -442,6 +505,22 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  @media (max-width: 640px) {
+    .chart-legend {
+      gap: 6px;
+    }
+    .chart-legend__item {
+      min-height: 34px;
+      max-width: 100%;
+      padding: 5px 9px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      font-size: 12px;
+    }
+    .chart-legend__item--pinned {
+      border-color: var(--accent-solid);
+    }
   }
   figcaption,
   .chart-notice {
@@ -472,6 +551,7 @@
   .chart-table-scroll {
     max-height: 340px;
     overflow: auto;
+    -webkit-overflow-scrolling: touch;
   }
   table {
     width: 100%;
@@ -501,5 +581,39 @@
   }
   td {
     font-variant-numeric: tabular-nums;
+  }
+  @media (max-width: 640px) {
+    summary {
+      padding: 12px 0;
+    }
+    /* Words stay whole and the table scrolls sideways past its first column. */
+    table {
+      /* Collapsed borders would stay behind when the first column sticks. */
+      border-collapse: separate;
+      border-spacing: 0;
+    }
+    th,
+    td {
+      min-width: 72px;
+      overflow-wrap: break-word;
+    }
+    th:first-child,
+    td:first-child {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      max-width: 9rem;
+      background: var(--panel);
+    }
+    th:first-child {
+      z-index: 2;
+    }
+    .chart-table-scroll:global([data-more-left]) :is(th, td):first-child {
+      box-shadow: 1px 0 0 var(--line);
+    }
+    .chart-table-scroll:global([data-more-right]) {
+      -webkit-mask-image: linear-gradient(to left, transparent, #000 28px);
+      mask-image: linear-gradient(to left, transparent, #000 28px);
+    }
   }
 </style>

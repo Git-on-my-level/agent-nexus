@@ -5,6 +5,7 @@
     snapshotStatus,
   } from "$lib/reportSources.js";
   import { isUnavailableValue, metricValue } from "$lib/unavailableValue.js";
+  import { scrollEdges } from "$lib/actions/scrollEdges.js";
   import UnavailableValue from "../UnavailableValue.svelte";
   import ReportChart from "./ReportChart.svelte";
   import ReportDetails from "./ReportDetails.svelte";
@@ -118,7 +119,7 @@
   {:else if panel.type === "metric-chart" && data.points?.length}
     <ReportChart data={metricChartData(data)} title={panel.title} />
   {:else if ["table", "evidence-table"].includes(panel.type) && data.columns?.length && data.rows?.length}
-    <div class="report-table-wrap">
+    <div class="report-table-wrap" use:scrollEdges>
       <table aria-label={panel.title}>
         <thead
           ><tr
@@ -337,5 +338,49 @@
   }
   .cell-pill[data-tone="danger"] {
     --pill-color: var(--status-danger);
+  }
+  @media (max-width: 640px) {
+    .report-panel,
+    .report-panel[data-panel-type] {
+      padding: var(--space-10);
+    }
+    .report-panel-head {
+      margin-bottom: var(--space-6);
+    }
+    .report-table-wrap {
+      margin: 0 calc(var(--space-10) * -1) calc(var(--space-6) * -1);
+      -webkit-overflow-scrolling: touch;
+    }
+    /* Words stay whole and the table scrolls sideways past its first column. */
+    table {
+      width: max-content;
+      min-width: 100%;
+      /* Collapsed borders would stay behind when the first column sticks. */
+      border-collapse: separate;
+      border-spacing: 0;
+    }
+    th,
+    td {
+      max-width: 15rem;
+      overflow-wrap: break-word;
+    }
+    th:first-child,
+    td:first-child {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      max-width: 9.5rem;
+      padding-left: var(--space-10);
+      background: var(--bg-elevated);
+    }
+    .report-table-wrap:global([data-more-left]) :is(th, td):first-child {
+      box-shadow:
+        1px 0 0 var(--border-default),
+        6px 0 8px -6px rgb(0 0 0 / 0.25);
+    }
+    .report-table-wrap:global([data-more-right]) {
+      -webkit-mask-image: linear-gradient(to left, transparent, #000 28px);
+      mask-image: linear-gradient(to left, transparent, #000 28px);
+    }
   }
 </style>

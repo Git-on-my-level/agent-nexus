@@ -1,0 +1,128 @@
+/* Threaded Inbox on phones: thumb-sized targets, long content that wraps
+   instead of widening the page, and clearance for the home indicator.
+   Imported last; the phone layout itself is in inbox-extras.css.
+   Scoped under .nx.is-mobile; colour tokens come from app.css. */
+.nx.is-mobile {
+  --tap: 44px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --bottom-bar-h: calc(56px + var(--safe-b));
+}
+
+/* ---------- List, bottom bar and rail ---------- */
+.nx.is-mobile .thread-list-head,
+.nx.is-mobile .thread-header {
+  height: 52px;
+}
+.nx.is-mobile .thread-list-head .icon-btn,
+.nx.is-mobile .rail-foot .icon-btn,
+.nx.is-mobile .shortcuts-pop .icon-btn {
+  width: var(--tap);
+  height: var(--tap);
+}
+.nx.is-mobile .search,
+.nx.is-mobile .rail-item {
+  height: var(--tap);
+}
+/* The bar under the list already clears the home indicator. */
+.nx.is-mobile .thread-list-rows {
+  padding-bottom: var(--space-20);
+}
+.nx.is-mobile .thread-row-main {
+  min-height: 60px;
+  align-content: center;
+}
+.nx.is-mobile .bottom-bar {
+  height: var(--bottom-bar-h);
+  padding-bottom: var(--safe-b);
+}
+.nx.is-mobile .toast {
+  bottom: calc(var(--dock-h, var(--bottom-bar-h)) + var(--space-12));
+}
+
+/* ---------- Buttons, menus and folds ---------- */
+.nx.is-mobile .btn,
+.nx.is-mobile .text-btn,
+.nx.is-mobile .menu-item,
+.nx.is-mobile .check,
+.nx.is-mobile .handoff-choice,
+.nx.is-mobile .summary-fold,
+.nx.is-mobile .decision-draft-action,
+.nx.is-mobile .refs .ref {
+  min-height: var(--tap);
+}
+.nx.is-mobile .check {
+  align-items: center;
+}
+.nx.is-mobile .thread-back,
+.nx.is-mobile .thread-actions .tool-btn {
+  min-width: var(--tap);
+  height: var(--tap);
+}
+.nx.is-mobile .ask-details > summary {
+  width: auto;
+  padding: var(--space-12) 0;
+}
+.nx.is-mobile .ask-details {
+  margin-top: 0;
+}
+.nx.is-mobile .ref-chip {
+  min-height: 36px;
+  padding: 0 var(--space-12);
+}
+/* Crumbs wrap, so a separator would dangle at the end of a line. */
+.nx.is-mobile .thread-crumbs .sep {
+  display: none;
+}
+.nx.is-mobile .thread-crumbs .crumb-link {
+  min-height: 32px;
+}
+
+/* ---------- Reader ---------- */
+/* Agents paste URLs, ids and paths: break them, never the page width. */
+.nx.is-mobile .reader {
+  overflow-wrap: anywhere;
+}
+.nx.is-mobile .prose table {
+  overflow-wrap: normal;
+}
+.nx.is-mobile .thread-scroll {
+  padding-inline: var(--space-16);
+  overflow-x: hidden;
+}
+.nx.is-mobile .decision-option {
+  min-height: 52px;
+  padding-block: var(--space-12);
+}
+/* Label above its chips, as the other facts read on a phone. */
+.nx.is-mobile .ask-links-label {
+  flex-basis: 100%;
+}
+
+/* ---------- Reply dock ---------- */
+.nx.is-mobile .composer-dock {
+  padding-bottom: calc(var(--space-10) + var(--safe-b));
+  border-top: 1px solid var(--border-subtle);
+}
+.nx.is-mobile .composer {
+  --send-w: var(--tap);
+}
+.nx.is-mobile .composer-send {
+  width: var(--tap);
+  height: var(--tap);
+}
+.nx.is-mobile .composer-row {
+  align-items: center;
+}
+.nx.is-mobile .composer-input {
+  min-height: var(--tap);
+  padding-block: 11px;
+}
+.nx.is-mobile .composer.is-open .composer-foot {
+  height: calc(var(--tap) + var(--space-12));
+}
+.nx.is-mobile .composer-dest {
+  bottom: var(--space-12);
+}
+.nx.is-mobile .jump-chip {
+  height: var(--tap);
+}

@@ -260,6 +260,9 @@
 
   body {
     margin: 0;
+    /* The page runs edge to edge (viewport-fit=cover): clear side notches. */
+    padding-inline: env(safe-area-inset-left, 0px)
+      env(safe-area-inset-right, 0px);
     background: var(--bg);
     color: var(--fg);
     font-family: var(--font-sans);

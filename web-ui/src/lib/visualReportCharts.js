@@ -652,8 +652,18 @@ const treeCopy = (node) => ({
   ...(node.children ? { children: node.children.map(treeCopy) } : {}),
 });
 
-/** Constructs fresh renderer options. This is the only path from report to ECharts. */
-export function buildReportChartOption(data, appearance = {}) {
+/** Below this chart width the plot takes the space side labels would. */
+export const NARROW_CHART_WIDTH = 480;
+
+/**
+ * Constructs fresh renderer options. This is the only path from report to
+ * ECharts. `narrow` lays the chart out for a phone-width container.
+ */
+export function buildReportChartOption(
+  data,
+  appearance = {},
+  { narrow = false } = {},
+) {
   if (validateReportChart(data).length) return null;
   const input = data.option;
   const theme = {
@@ -680,20 +690,36 @@ export function buildReportChartOption(data, appearance = {}) {
       !series.data.some((point) => Array.isArray(point)),
   );
   const horizontal = axes(input.yAxis)[0]?.type === "category";
-  const chartAxis = (axis, index) => ({
+  const yNamed = axes(input.yAxis).some((axis) => axis.name);
+  // A rotated name costs a phone a fifth of its plot, so there it sits flat
+  // above the axis instead.
+  const flatName = (axis, index) => ({
+    nameLocation: axis.inverse ? "start" : "end",
+    nameRotate: 0,
+    nameGap: 10,
+    nameTextStyle: {
+      color: theme.muted,
+      fontSize: 11,
+      align: axis.position ?? (index ? "right" : "left"),
+    },
+    nameTruncate: { maxWidth: 140, ellipsis: "…" },
+  });
+  const chartAxis = (axis, index, isY) => ({
     ...pick(axis, ["type", "name", "position", "inverse", "min", "max"]),
     ...(axis.data ? { data: axis.data.map(String) } : {}),
     position: axis.position,
     nameLocation: "middle",
     nameGap: 36,
     nameTextStyle: { color: theme.muted, fontSize: 11 },
+    ...(narrow && isY ? flatName(axis, index) : {}),
+    ...(narrow && !isY ? { nameGap: 28, splitNumber: 4 } : {}),
     axisLine: { lineStyle: { color: theme.strong } },
     axisTick: { show: false },
     axisLabel: {
       color: theme.muted,
-      fontSize: 11,
+      fontSize: narrow ? 10 : 11,
       hideOverlap: true,
-      width: 110,
+      width: narrow ? 84 : 110,
       overflow: "truncate",
       ...pick(axis.axisLabel ?? {}, ["show", "rotate", "formatter"]),
     },
@@ -740,10 +766,21 @@ export function buildReportChartOption(data, appearance = {}) {
      * box on empty margin, and on a phone that left a line in a letterbox.
      */
     grid: {
-      top: 16,
-      right: 20,
-      bottom: axes(input.xAxis)[0]?.name ? 52 : 30,
-      left: axes(input.yAxis)[0]?.name ? 52 : 44,
+      ...(narrow
+        ? {
+            // Tick labels and names are laid out inside these bounds, so
+            // each gutter is exactly as wide as they need.
+            top: yNamed ? 4 : 16,
+            right: 10,
+            bottom: 4,
+            left: 2,
+          }
+        : {
+            top: 16,
+            right: 20,
+            bottom: axes(input.xAxis)[0]?.name ? 52 : 30,
+            left: axes(input.yAxis)[0]?.name ? 52 : 44,
+          }),
       outerBoundsMode: "same",
       outerBoundsContain: "all",
     },
@@ -787,7 +824,6 @@ export function buildReportChartOption(data, appearance = {}) {
                 pick(line, ["name", "xAxis", "yAxis"]),
               ),
             };
-          if (input.series.length > 1) base.emphasis = { focus: "series" };
           base.data = series.data.map((point) => {
             if (!Array.isArray(point)) return point;
             if (series.type === "heatmap") return [...point];
@@ -806,6 +842,9 @@ export function buildReportChartOption(data, appearance = {}) {
             base.showSymbol = series.data.length <= 60;
             base.symbol = "circle";
             base.lineStyle = { width: 2.5 };
+            // Hovering anywhere along a line highlights its whole series;
+            // see reportChartEmphasis.js for why ECharts' focus cannot.
+            base.triggerEvent = true;
             if (series.areaStyle) base.areaStyle = { opacity: 0.17 };
           }
           if (series.type === "bar") {
@@ -893,9 +932,7 @@ export function buildReportChartOption(data, appearance = {}) {
                   color: seriesColor,
                 },
                 ...(series.areaStyle ? { areaStyle: { opacity: 0.08 } } : {}),
-                ...(input.series.length > 1
-                  ? { emphasis: { focus: "series" } }
-                  : {}),
+                triggerEvent: true,
               };
               return [base, dashed];
             }
@@ -945,6 +982,10 @@ export function buildReportChartOption(data, appearance = {}) {
           overflow: "truncate",
           formatter: "{b}  {d}%",
         };
+        // The legend under a phone's donut names each slice already, and
+        // full labels would run off both sides.
+        if (narrow && (input.legend?.show ?? series.data.length > 1))
+          Object.assign(base.label, { width: 44, formatter: "{d}%" });
         base.itemStyle = {
           borderColor: theme.panel,
           borderWidth: 3,
@@ -1061,8 +1102,8 @@ export function buildReportChartOption(data, appearance = {}) {
     })(),
   };
   if (input.series.some((series) => CARTESIAN.includes(series.type))) {
-    option.xAxis = axes(input.xAxis).map(chartAxis);
-    option.yAxis = axes(input.yAxis).map(chartAxis);
+    option.xAxis = axes(input.xAxis).map((axis, i) => chartAxis(axis, i, false));
+    option.yAxis = axes(input.yAxis).map((axis, i) => chartAxis(axis, i, true));
   }
   if (input.series[0].type === "heatmap") {
     const values = input.series[0].data.map((point) => point[2]).filter(number);

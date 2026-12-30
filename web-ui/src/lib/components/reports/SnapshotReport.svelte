@@ -1,4 +1,6 @@
 <script>
+  import { revealInRow } from "$lib/actions/revealInRow.js";
+  import { scrollEdges } from "$lib/actions/scrollEdges.js";
   import Icon from "$lib/components/ui/Icon.svelte";
   import { commonSnapshotProvenance } from "$lib/reportSources.js";
   import DataPanel from "./DataPanel.svelte";
@@ -112,6 +114,7 @@
         {/if}
         <div
           class="report-switch-group"
+          use:scrollEdges
           role="tablist"
           aria-label={node.label ?? node.id}
         >
@@ -123,6 +126,7 @@
               class="report-switch-btn"
               class:selected={isSelected}
               aria-selected={isSelected}
+              use:revealInRow={isSelected}
               onclick={() => selectSwitch(node.id, item.id)}
             >
               {item.label}
@@ -137,7 +141,12 @@
   {:else if node.type === "tabs"}
     {@const active = activeSwitchItem(node)}
     <div class="report-tabs" data-report-tabs={node.id}>
-      <div class="report-tabs-bar" role="tablist" aria-label={node.id}>
+      <div
+        class="report-tabs-bar"
+        use:scrollEdges
+        role="tablist"
+        aria-label={node.id}
+      >
         {#each node.items ?? [] as item}
           {@const isSelected = active?.id === item.id}
           <button
@@ -146,6 +155,7 @@
             class="report-tab-btn"
             class:selected={isSelected}
             aria-selected={isSelected}
+            use:revealInRow={isSelected}
             onclick={() => selectSwitch(node.id, item.id)}
           >
             {item.label}
@@ -423,6 +433,66 @@
   }
   .report-fold-body {
     padding: var(--space-12);
+  }
+  @media (max-width: 640px) {
+    .report-head {
+      gap: var(--space-2);
+      margin-bottom: 0;
+    }
+    h2 {
+      font-size: var(--text-lg);
+    }
+    .report-head p {
+      font-size: var(--text-sm);
+      line-height: var(--leading-snug);
+    }
+    /* One thumb-scrolled row each, however many choices there are. */
+    .report-switch-bar {
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+    .report-switch-label {
+      flex: none;
+    }
+    .report-switch-group,
+    .report-tabs-bar {
+      flex-wrap: nowrap;
+      min-width: 0;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    .report-switch-group:global([data-more-right]),
+    .report-tabs-bar:global([data-more-right]) {
+      -webkit-mask-image: linear-gradient(to left, transparent, #000 28px);
+      mask-image: linear-gradient(to left, transparent, #000 28px);
+    }
+    .report-switch-group::-webkit-scrollbar,
+    .report-tabs-bar::-webkit-scrollbar {
+      display: none;
+    }
+    .report-switch-btn,
+    .report-tab-btn {
+      flex: none;
+      min-height: 38px;
+      white-space: nowrap;
+    }
+    .report-switch-btn {
+      padding: 0 var(--space-12);
+      font-size: var(--text-sm);
+    }
+    /* A scrolling row clips below its border, so the underline sits on it. */
+    .report-tab-btn.selected::after {
+      bottom: 0;
+    }
+    .report-fold-summary {
+      min-height: 44px;
+      padding: var(--space-8) var(--space-12);
+    }
+    .report-fold-body {
+      padding: var(--space-8);
+    }
   }
   @container (min-width: 761px) {
     .authored {
