@@ -3,8 +3,11 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/svelte";
 import { getInstanceByDom } from "echarts/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ReportChart from "../../src/lib/components/reports/ReportChart.svelte";
+import { formatMarkLineTime } from "../../src/lib/reportChartEmphasis.js";
 import {
+  REPORT_CHART_PALETTES,
   buildReportChartOption,
+  contrastRatio,
   reportSeriesColors,
 } from "../../src/lib/visualReportCharts.js";
 
@@ -538,5 +541,171 @@ describe("bidirectional chart to legend highlight", () => {
     handler.dispatchToElement({ target: node }, "click", {});
     await settle();
     expect(uiBtn.getAttribute("aria-pressed")).toBe("false");
+  });
+});
+
+describe("chart ergonomics upgrades", () => {
+  const RESET_CODEX = NOW + 18 * HOUR;
+  const RESET_CODEX2 = NOW + 18 * HOUR + 60_000; // 1 min later -> collides in default overview
+  const RESET_CLAUDE = NOW + 48 * HOUR;
+
+  const limitsWithResets = () => ({
+    option: {
+      xAxis: { type: "time", min: NOW - 48 * HOUR, max: NOW + 72 * HOUR },
+      yAxis: { type: "value", name: "Used (%)", min: 0, max: 100 },
+      series: [
+        {
+          ...line(CODEX, [20, 40, 60, 75, 90]),
+          markLine: {
+            data: [
+              { name: "Now", xAxis: NOW },
+              { name: "100% limit", yAxis: 100 },
+              { name: "codex resets", xAxis: RESET_CODEX },
+            ],
+          },
+        },
+        {
+          ...line("codex-2", [15, 30, 50, 65, 80]),
+          markLine: {
+            data: [{ name: "codex-2 resets", xAxis: RESET_CODEX2 }],
+          },
+        },
+        {
+          ...line(CLAUDE, [10, 20, 30, 35, 40]),
+          markLine: {
+            data: [{ name: "claude-1 resets", xAxis: RESET_CLAUDE }],
+          },
+        },
+      ],
+    },
+  });
+
+  it("suppresses colliding default markLine labels within 3% span while keeping structural lines", () => {
+    const built = buildReportChartOption(limitsWithResets());
+    // Series 0 base has Now (structural), 100% limit (structural), codex resets (labeled)
+    const s0 = built.series[0].markLine.data;
+    expect(s0[0]).toEqual({ name: "Now", xAxis: NOW });
+    expect(s0[1]).toEqual({ name: "100% limit", yAxis: 100 });
+    expect(s0[2].label).toBeUndefined();
+    expect(s0[2].lineStyle.opacity).toBe(0.55);
+    // Series 1 ("codex-2") base is at index 2 (after series 0's solid + dashed)
+    const s1 = built.series[2].markLine.data;
+    expect(s1[0].label).toEqual({ show: false });
+    // Series 2 ("claude-1") base is at index 4, far from codex -> keeps label
+    const s2 = built.series[4].markLine.data;
+    expect(s2[0].label).toBeUndefined();
+  });
+
+  it("highlights active series markLine in series color with localized time, dims muted, keeps structural neutral", async () => {
+    const { view, chart, settle } = await draw(limitsWithResets());
+    // Select "codex-2" (whose default label was suppressed due to collision!)
+    const codex2Btn = view.getByRole("button", { name: "codex-2" });
+    await fireEvent.click(codex2Btn);
+    await settle();
+
+    const activeSeries = chart.getOption().series;
+    // Structural lines on series 0 stay muted neutral (opacity 0.45), while codex's event line is dimmed & hidden
+    const s0Ml = activeSeries[0].markLine.data;
+    expect(s0Ml[0].lineStyle.opacity).toBe(0.45);
+    expect(s0Ml[0].label.show).toBe(true);
+    expect(s0Ml[1].lineStyle.opacity).toBe(0.45);
+    expect(s0Ml[2].lineStyle.opacity).toBe(0.12);
+    expect(s0Ml[2].label.show).toBe(false);
+
+    // Active series ("codex-2", series index 2) markLine is colored, thick, z=10, and reveals localized time!
+    const expectedTime = formatMarkLineTime(RESET_CODEX2);
+    const s1Ml = activeSeries[2].markLine;
+    expect(s1Ml.z).toBe(10);
+    expect(s1Ml.data[0].lineStyle).toMatchObject({
+      color: colors[1],
+      width: 2,
+      opacity: 1,
+    });
+    expect(s1Ml.data[0].label).toMatchObject({
+      show: true,
+      color: colors[1],
+      fontWeight: 600,
+      formatter: `codex-2 resets · ${expectedTime}`,
+    });
+
+    // Verify rendered SVG actually contains the localized timestamp label
+    const svgText = view.container.querySelector(".chart-surface svg").textContent;
+    expect(svgText).toContain(`codex-2 resets · ${expectedTime}`);
+    expect(svgText).not.toContain("claude-1 resets");
+
+    // Muted series ("claude-1", series index 4) markLine is dimmed & label hidden
+    const s2Ml = activeSeries[4].markLine.data[0];
+    expect(s2Ml.lineStyle.opacity).toBe(0.12);
+    expect(s2Ml.label.show).toBe(false);
+
+    // Pressing Escape unpins and restores default markLine overview (re-hiding colliding codex-2 label)
+    await fireEvent.keyDown(window, { key: "Escape" });
+    await settle();
+    expect(codex2Btn.getAttribute("aria-pressed")).toBe("false");
+    const restored = chart.getOption().series;
+    expect(restored[0].markLine.data[0].lineStyle.opacity).toBe(0.7);
+    expect(restored[0].markLine.data[2].lineStyle.opacity).toBe(0.55);
+    expect(restored[0].markLine.data[2].label.show).toBe(true);
+    expect(restored[2].markLine.data[0].label.show).toBe(false);
+    expect(restored[4].markLine.data[0].label.show).toBe(true);
+  });
+
+  it("expands every palette to 12 unique WCAG >= 3:1 colors so 9-series charts never collide", () => {
+    for (const [name, ramps] of Object.entries(REPORT_CHART_PALETTES)) {
+      for (const [mode, bgs] of [
+        ["dark", ["#0b0d12", "#161922"]],
+        ["light", ["#ffffff", "#f7f6f2"]],
+      ]) {
+        const ramp = ramps[mode];
+        expect(ramp.length, `${name}.${mode}`).toBe(12);
+        expect(new Set(ramp).size, `${name}.${mode} unique`).toBe(12);
+        for (const hex of ramp) {
+          for (const bg of bgs) {
+            expect(
+              contrastRatio(hex, bg),
+              `${name}.${mode} ${hex} vs ${bg}`,
+            ).toBeGreaterThanOrEqual(3);
+          }
+        }
+      }
+    }
+    const nineSeries = {
+      option: {
+        xAxis: { type: "time" },
+        yAxis: { type: "value" },
+        series: Array.from({ length: 9 }, (_, i) =>
+          line(`plan-${i + 1}`, [10 + i, 20 + i, 30 + i, 40 + i], false),
+        ),
+      },
+    };
+    const built = buildReportChartOption(nineSeries);
+    expect(new Set(built.color.slice(0, 9)).size).toBe(9);
+  });
+
+  it("uses dashed crosshair axisPointer on line/scatter, shadow on bar, and clean month+day time ticks", () => {
+    const lineOpt = buildReportChartOption(limitsWithResets());
+    expect(lineOpt.tooltip.axisPointer).toMatchObject({
+      type: "line",
+      lineStyle: { width: 1, type: "dashed" },
+    });
+    expect(lineOpt.xAxis[0].axisPointer).toMatchObject({
+      show: true,
+      type: "line",
+      lineStyle: { width: 1, type: "dashed" },
+    });
+    expect(lineOpt.xAxis[0].axisLabel.formatter).toMatchObject({
+      year: "{MMM} {d}",
+      month: "{MMM} {d}",
+      day: "{MMM} {d}",
+    });
+
+    const barOpt = buildReportChartOption({
+      option: {
+        xAxis: { type: "category", data: ["Mon", "Tue"] },
+        yAxis: { type: "value" },
+        series: [{ type: "bar", name: "Count", data: [2, 4] }],
+      },
+    });
+    expect(barOpt.tooltip.axisPointer.type).toBe("shadow");
   });
 });
