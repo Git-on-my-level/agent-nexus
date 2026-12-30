@@ -6,6 +6,7 @@
   import "./inbox-picker.css";
   import "./inbox-decision.css";
   import "./inbox-polish.css";
+  import "./inbox-mobile.css";
   import { onMount, tick, untrack } from "svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import { createAttentionHost, navLinks } from "$lib/attentionHost.js";
