@@ -148,7 +148,10 @@ export function seriesEmphasisPatch(option, activeName, { cutoffs } = {}) {
   return series.map((entry) => {
     const active = Boolean(activeName) && entry.name === activeName;
     const fade = activeName && !active ? MUTED_OPACITY : 1;
-    const color = palette[names.indexOf(entry.name) % palette.length];
+    const color =
+      entry.lineStyle?.color ??
+      entry.itemStyle?.color ??
+      palette[names.indexOf(entry.name) % palette.length];
     const patch = { itemStyle: { opacity: fade } };
     if (entry.markLine?.data?.length) {
       const axisIdx = entry.xAxisIndex ?? 0;

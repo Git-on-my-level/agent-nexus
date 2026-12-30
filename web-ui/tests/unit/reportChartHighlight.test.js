@@ -4,8 +4,11 @@ import { getInstanceByDom } from "echarts/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ReportChart from "../../src/lib/components/reports/ReportChart.svelte";
 import { formatMarkLineTime } from "../../src/lib/reportChartEmphasis.js";
+import { reportLegendModel } from "../../src/lib/reportChartInteraction.js";
 import {
+  NEUTRAL_SERIES_COLOR,
   REPORT_CHART_PALETTES,
+  assignSeriesColors,
   buildReportChartOption,
   contrastRatio,
   reportSeriesColors,
@@ -38,14 +41,18 @@ const limits = (...extra) => ({
 });
 
 const colors = reportSeriesColors("ocean", "#0b0d12");
+const colorFor = (names, name) => assignSeriesColors(names, colors).get(name);
+const LIMIT_NAMES = [CODEX, CLAUDE];
+const CODEX_COLOR = colorFor(LIMIT_NAMES, CODEX);
+const CLAUDE_COLOR = colorFor(LIMIT_NAMES, CLAUDE);
 
-/** The drawn line paths of one series, by its palette colour. */
-function linesOf(view, index) {
+/** The drawn line paths matching a hex stroke colour. */
+function linesByColor(view, hex) {
   return [...view.container.querySelectorAll(".chart-surface svg path")]
     .filter(
       (path) =>
-        path.getAttribute("stroke")?.toLowerCase() ===
-          colors[index].toLowerCase() && path.getAttribute("fill") === "none",
+        path.getAttribute("stroke")?.toLowerCase() === hex.toLowerCase() &&
+        path.getAttribute("fill") === "none",
     )
     .map((path) => ({
       dashed: path.hasAttribute("stroke-dasharray"),
@@ -55,6 +62,10 @@ function linesOf(view, index) {
         Number(path.getAttribute("stroke-opacity") ?? 1),
     }));
 }
+
+/** The drawn line paths of one series in the default two-series limits chart. */
+const linesOf = (view, index) =>
+  linesByColor(view, index === 0 ? CODEX_COLOR : CLAUDE_COLOR);
 
 async function draw(data) {
   const view = render(ReportChart, { data, title: "Usage limits" });
@@ -136,19 +147,24 @@ describe("dashedAfter highlight", () => {
   });
 
   it("previews a legend item under the mouse and an unsplit sibling", async () => {
+    const names = [CODEX, CLAUDE, "baseline"];
+    const baselineColor = colorFor(names, "baseline");
+    const codexColor = colorFor(names, CODEX);
     const { view, settle } = await draw(
       limits(line("baseline", [50, 50, 50, 50, 50], false)),
     );
     const button = view.getByRole("button", { name: "baseline" });
     await fireEvent.pointerEnter(button, { pointerType: "mouse" });
     await settle();
-    expect(linesOf(view, 2)).toHaveLength(1);
-    crisp(linesOf(view, 2)[0]);
-    expectWhole(linesOf(view, 0), muted);
+    expect(linesByColor(view, baselineColor)).toHaveLength(1);
+    crisp(linesByColor(view, baselineColor)[0]);
+    expectWhole(linesByColor(view, codexColor), muted);
 
     await fireEvent.pointerLeave(button, { pointerType: "mouse" });
     await settle();
-    expect(linesOf(view, 0)[0].opacity).toBeGreaterThanOrEqual(0.8);
+    expect(linesByColor(view, codexColor)[0].opacity).toBeGreaterThanOrEqual(
+      0.8,
+    );
   });
 
   it.each(["observed", "projected"])(
@@ -162,7 +178,7 @@ describe("dashedAfter highlight", () => {
         .find(
           (el) =>
             el.type === "ec-polyline" &&
-            el.style.stroke === colors[0] &&
+            el.style.stroke?.toLowerCase() === CODEX_COLOR.toLowerCase() &&
             el.style.lineDash === type,
         );
       expect(path).toBeTruthy();
@@ -217,7 +233,7 @@ describe("touch", () => {
       .find(
         (el) =>
           el.type === "ec-polyline" &&
-          el.style.stroke === colors[1] &&
+          el.style.stroke?.toLowerCase() === CLAUDE_COLOR.toLowerCase() &&
           el.style.lineDash === "solid",
       );
     chart.getZr().handler.dispatchToElement({ target: path }, "mouseover", {});
@@ -353,7 +369,7 @@ describe("bidirectional chart to legend highlight", () => {
         .find(
           (el) =>
             el.type === "ec-polyline" &&
-            el.style.stroke === colors[0] &&
+            el.style.stroke?.toLowerCase() === CODEX_COLOR.toLowerCase() &&
             el.style.lineDash === type,
         );
       expect(path).toBeTruthy();
@@ -415,13 +431,14 @@ describe("bidirectional chart to legend highlight", () => {
     });
     const openedBtn = view.getByRole("button", { name: "Opened" });
     const closedBtn = view.getByRole("button", { name: "Closed" });
+    const closedColor = colorFor(["Opened", "Closed"], "Closed");
     const rect = chart
       .getZr()
       .storage.getDisplayList(true)
       .find(
         (el) =>
           el.type === "rect" &&
-          el.style?.fill?.toLowerCase() === colors[1].toLowerCase(),
+          el.style?.fill?.toLowerCase() === closedColor.toLowerCase(),
       );
     expect(rect).toBeTruthy();
 
@@ -467,13 +484,14 @@ describe("bidirectional chart to legend highlight", () => {
     });
     const doneBtn = view.getByRole("button", { name: "Done" });
     const openBtn = view.getByRole("button", { name: "Open" });
+    const openColor = colorFor(["Done", "Open"], "Open");
     const sector = chart
       .getZr()
       .storage.getDisplayList(true)
       .find(
         (el) =>
           el.type === "sector" &&
-          el.style?.fill?.toLowerCase() === colors[1].toLowerCase(),
+          el.style?.fill?.toLowerCase() === openColor.toLowerCase(),
       );
     expect(sector).toBeTruthy();
 
@@ -517,13 +535,14 @@ describe("bidirectional chart to legend highlight", () => {
     });
     const coreBtn = view.getByRole("button", { name: "Core" });
     const uiBtn = view.getByRole("button", { name: "UI" });
+    const uiColor = colorFor(["Core", "UI"], "UI");
     const node = chart
       .getZr()
       .storage.getDisplayList(true)
       .find(
         (el) =>
           el.type !== "tspan" &&
-          el.style?.fill?.toLowerCase() === colors[1].toLowerCase(),
+          el.style?.fill?.toLowerCase() === uiColor.toLowerCase(),
       );
     expect(node).toBeTruthy();
 
@@ -613,17 +632,18 @@ describe("chart ergonomics upgrades", () => {
     expect(s0Ml[2].label.show).toBe(false);
 
     // Active series ("codex-2", series index 2) markLine is colored, thick, z=10, and reveals localized time!
+    const codex2Color = colorFor([CODEX, "codex-2", CLAUDE], "codex-2");
     const expectedTime = formatMarkLineTime(RESET_CODEX2);
     const s1Ml = activeSeries[2].markLine;
     expect(s1Ml.z).toBe(10);
     expect(s1Ml.data[0].lineStyle).toMatchObject({
-      color: colors[1],
+      color: codex2Color,
       width: 2,
       opacity: 1,
     });
     expect(s1Ml.data[0].label).toMatchObject({
       show: true,
-      color: colors[1],
+      color: codex2Color,
       fontWeight: 600,
       formatter: `codex-2 resets · ${expectedTime}`,
     });
@@ -707,5 +727,198 @@ describe("chart ergonomics upgrades", () => {
       },
     });
     expect(barOpt.tooltip.axisPointer.type).toBe("shadow");
+  });
+});
+
+describe("stable series colors", () => {
+  const PLANS = [
+    "claude-1",
+    "claude-2",
+    "codex",
+    "codex-2",
+    "cursor-1",
+    "cursor-2",
+    "antigravity",
+    "devin",
+    "gemini",
+    "Other",
+  ];
+
+  it("matches golden hash+palette assignments so learned colors stay fixed across deploys", () => {
+    const map = assignSeriesColors(PLANS, REPORT_CHART_PALETTES.ocean.dark, {
+      neutralColor: NEUTRAL_SERIES_COLOR.dark,
+    });
+    expect(Object.fromEntries(map)).toEqual({
+      Other: "#94a3b8",
+      "claude-1": "#3b82f6",
+      "claude-2": "#c4b5fd",
+      codex: "#c7d2fe",
+      "codex-2": "#a3e635",
+      "cursor-1": "#38bdf8",
+      "cursor-2": "#a5f3fc",
+      antigravity: "#e879f9",
+      devin: "#14b8a6",
+      gemini: "#f472b6",
+    });
+  });
+
+  it("is 100% invariant to series ordering across option, legend, and SVG", async () => {
+    const forward = PLANS.slice(0, 9);
+    const reversed = [...forward].reverse();
+    const shuffled = [
+      "gemini",
+      "codex",
+      "claude-2",
+      "antigravity",
+      "claude-1",
+      "devin",
+      "cursor-2",
+      "codex-2",
+      "cursor-1",
+    ];
+    const m1 = assignSeriesColors(forward, colors);
+    const m2 = assignSeriesColors(reversed, colors);
+    const m3 = assignSeriesColors(shuffled, colors);
+    for (const name of forward) {
+      expect(m2.get(name)).toBe(m1.get(name));
+      expect(m3.get(name)).toBe(m1.get(name));
+    }
+    expect(new Set([...m1.values()]).size).toBe(9);
+
+    // Reordering a dashedAfter chart preserves exact SVG stroke colors.
+    const fwdChart = limits();
+    const revChart = {
+      option: {
+        ...fwdChart.option,
+        series: [...fwdChart.option.series].reverse(),
+      },
+    };
+    const optFwd = buildReportChartOption(fwdChart);
+    const optRev = buildReportChartOption(revChart);
+    const legFwd = reportLegendModel(fwdChart, "#0b0d12");
+    const legRev = reportLegendModel(revChart, "#0b0d12");
+    const byName = (arr) =>
+      Object.fromEntries(arr.map((x) => [x.name, x.color ?? x.lineStyle?.color]));
+    expect(byName(optRev.series)).toEqual(byName(optFwd.series));
+    expect(byName(legRev.items)).toEqual(byName(legFwd.items));
+    expect(byName(legFwd.items)).toEqual(byName(optFwd.series));
+  });
+
+  it("keeps uncontested items stable across subsets (All vs Hot) and new additions", () => {
+    const allNames = PLANS.slice(0, 9);
+    const allMap = assignSeriesColors(allNames, colors);
+    // Any item whose home slot is uncontested in `allNames` keeps its exact
+    // solo colour in any subset (e.g. Hot vs All) and is never cascade-bumped
+    // by collisions in neighbouring buckets.
+    const uncontested = allNames.filter(
+      (name) => assignSeriesColors([name], colors).get(name) === allMap.get(name),
+    );
+    expect(uncontested.length).toBeGreaterThanOrEqual(4);
+    const hotMap = assignSeriesColors(uncontested, colors);
+    for (const name of uncontested) {
+      expect(hotMap.get(name)).toBe(allMap.get(name));
+    }
+
+    // Even when adding 3 more series up to 12 total, all 12 stay distinct.
+    const twelve = [
+      ...allNames,
+      "plan-alpha",
+      "plan-beta",
+      "plan-gamma",
+    ];
+    const twelveMap = assignSeriesColors(twelve, colors);
+    expect(new Set([...twelveMap.values()]).size).toBe(12);
+    // Every item whose home slot stays uncontested in `twelve` still matches its solo colour.
+    const stillUncontested = allNames.filter(
+      (name) =>
+        assignSeriesColors([name], colors).get(name) === twelveMap.get(name),
+    );
+    expect(stillUncontested.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("assigns neutral muted slate to Other and Unknown without shifting real items", () => {
+    expect(contrastRatio(NEUTRAL_SERIES_COLOR.dark, "#0b0d12")).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(NEUTRAL_SERIES_COLOR.dark, "#161922")).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(NEUTRAL_SERIES_COLOR.light, "#ffffff")).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(NEUTRAL_SERIES_COLOR.light, "#f7f6f2")).toBeGreaterThanOrEqual(3);
+
+    const base = assignSeriesColors(["claude-1", "codex"], colors);
+    const withReserved = assignSeriesColors(
+      ["Other", "claude-1", "UNKNOWN", "codex"],
+      colors,
+      { neutralColor: NEUTRAL_SERIES_COLOR.dark },
+    );
+    expect(withReserved.get("Other")).toBe(NEUTRAL_SERIES_COLOR.dark);
+    expect(withReserved.get("UNKNOWN")).toBe(NEUTRAL_SERIES_COLOR.dark);
+    expect(withReserved.get("claude-1")).toBe(base.get("claude-1"));
+    expect(withReserved.get("codex")).toBe(base.get("codex"));
+  });
+
+  it("maintains canvas and legend color parity for bar, scatter, pie, and graph", () => {
+    const barData = {
+      option: {
+        xAxis: { type: "category", data: ["Mon", "Tue"] },
+        yAxis: { type: "value" },
+        series: [
+          { type: "bar", name: "claude-1", data: [4, 6] },
+          { type: "bar", name: "Other", data: [1, 2] },
+        ],
+      },
+    };
+    const barOpt = buildReportChartOption(barData);
+    const barLeg = reportLegendModel(barData, "#0b0d12");
+    expect(barOpt.series[0].itemStyle.color).toBe(barLeg.items[0].color);
+    expect(barOpt.series[1].itemStyle.color).toBe(NEUTRAL_SERIES_COLOR.dark);
+    expect(barLeg.items[1].color).toBe(NEUTRAL_SERIES_COLOR.dark);
+
+    const pieData = {
+      option: {
+        series: [
+          {
+            type: "pie",
+            name: "Spend",
+            data: [
+              { name: "Other", value: 10 },
+              { name: "claude-1", value: 50 },
+              { name: "codex", value: 40 },
+            ],
+          },
+        ],
+      },
+    };
+    const pieOpt = buildReportChartOption(pieData);
+    const pieLeg = reportLegendModel(pieData, "#0b0d12");
+    expect(pieOpt.series[0].data.map((d) => d.itemStyle.color)).toEqual(
+      pieLeg.items.map((i) => i.color),
+    );
+    expect(pieOpt.series[0].data[0].itemStyle.color).toBe(
+      NEUTRAL_SERIES_COLOR.dark,
+    );
+
+    const graphData = {
+      option: {
+        series: [
+          {
+            type: "graph",
+            name: "Deps",
+            layout: "none",
+            categories: [{ name: "Core" }, { name: "Other" }],
+            data: [
+              { id: "a", name: "a", x: 0, y: 0, category: 0 },
+              { id: "b", name: "b", x: 10, y: 0, category: 1 },
+            ],
+            links: [{ source: "a", target: "b" }],
+          },
+        ],
+      },
+    };
+    const graphOpt = buildReportChartOption(graphData);
+    const graphLeg = reportLegendModel(graphData, "#0b0d12");
+    expect(graphOpt.series[0].categories.map((c) => c.itemStyle.color)).toEqual(
+      graphLeg.items.map((i) => i.color),
+    );
+    expect(graphOpt.series[0].categories[1].itemStyle.color).toBe(
+      NEUTRAL_SERIES_COLOR.dark,
+    );
   });
 });

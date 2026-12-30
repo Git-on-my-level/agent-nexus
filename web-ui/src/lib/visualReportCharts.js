@@ -196,6 +196,24 @@ export function contrastRatio(a, b) {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
 
+/** Neutral muted slate for catch-all "Other" / "Unknown" buckets (WCAG >= 4.4:1). */
+export const NEUTRAL_SERIES_COLOR = Object.freeze({
+  dark: "#94a3b8",
+  light: "#64748b",
+});
+
+const RESERVED_NEUTRAL = new Set(["other", "unknown"]);
+
+/** Deterministic FNV-1a 32-bit hash of a normalized series name. */
+function fnv1a32(text) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
 /**
  * Which ramp a surface wants. Derived from the background rather than a theme
  * flag so a workspace that overrides the theme tokens still gets series
@@ -206,6 +224,112 @@ export function reportSeriesColors(palette, background) {
   const luminance = relativeLuminance(background);
   const light = Number.isFinite(luminance) ? luminance > 0.5 : false;
   return [...(light ? ramps.light : ramps.dark)];
+}
+
+/** Neutral slate colour matching the surface luminance for "Other"/"Unknown". */
+export function neutralSeriesColor(background) {
+  const luminance = relativeLuminance(background);
+  const light = Number.isFinite(luminance) ? luminance > 0.5 : false;
+  return light ? NEUTRAL_SERIES_COLOR.light : NEUTRAL_SERIES_COLOR.dark;
+}
+
+/**
+ * Deterministic, order-independent colour assignment by series/slice/category
+ * name. Two-pass collision resolution locks uncontested home slots first so
+ * newly added items never cascade-bump unrelated series. "Other" and "Unknown"
+ * (case-insensitive) always receive a stable neutral muted tone.
+ *
+ * @param {Array<string>} names
+ * @param {string[]} palette
+ * @param {{ neutralColor?: string }} [options]
+ * @returns {Map<string, string>}
+ */
+export function assignSeriesColors(
+  names,
+  palette,
+  { neutralColor = NEUTRAL_SERIES_COLOR.dark } = {},
+) {
+  const result = new Map();
+  if (!Array.isArray(names) || !names.length || !palette?.length) return result;
+
+  const size = palette.length;
+  const originalsByNorm = new Map();
+  for (const raw of names) {
+    const original = String(raw ?? "");
+    const norm = original.trim().toLowerCase();
+    if (RESERVED_NEUTRAL.has(norm)) {
+      result.set(original, neutralColor);
+      continue;
+    }
+    let list = originalsByNorm.get(norm);
+    if (!list) {
+      list = [];
+      originalsByNorm.set(norm, list);
+    }
+    list.push(original);
+  }
+
+  const buckets = new Map();
+  for (const norm of originalsByNorm.keys()) {
+    const hash = fnv1a32(norm);
+    const home = hash % size;
+    let bucket = buckets.get(home);
+    if (!bucket) {
+      bucket = [];
+      buckets.set(home, bucket);
+    }
+    bucket.push({ norm, hash, home });
+  }
+
+  const used = new Set();
+  const slotByNorm = new Map();
+
+  // Pass 1: lock every uncontested home slot immediately.
+  for (const [home, bucket] of buckets) {
+    if (bucket.length === 1) {
+      used.add(home);
+      slotByNorm.set(bucket[0].norm, home);
+    }
+  }
+
+  // Pass 2: resolve contested buckets in ascending home order; within a bucket
+  // sort deterministically by (hash >>> 0, normalizedName).
+  const contestedHomes = [...buckets.keys()]
+    .filter((home) => buckets.get(home).length > 1)
+    .sort((a, b) => a - b);
+
+  for (const home of contestedHomes) {
+    const bucket = buckets
+      .get(home)
+      .slice()
+      .sort((a, b) =>
+        a.hash !== b.hash
+          ? a.hash - b.hash
+          : a.norm < b.norm
+            ? -1
+            : a.norm > b.norm
+              ? 1
+              : 0,
+      );
+    for (const item of bucket) {
+      let chosen = -1;
+      for (let offset = 0; offset < size; offset++) {
+        const candidate = (home + offset) % size;
+        if (!used.has(candidate)) {
+          chosen = candidate;
+          used.add(candidate);
+          break;
+        }
+      }
+      slotByNorm.set(item.norm, chosen >= 0 ? chosen : home);
+    }
+  }
+
+  for (const [norm, originals] of originalsByNorm) {
+    const hex = palette[slotByNorm.get(norm)];
+    for (const original of originals) result.set(original, hex);
+  }
+  return result;
 }
 const CARTESIAN = ["line", "bar", "scatter", "heatmap"];
 // Literal axis label decoration such as "{value}%" or "$ {value}". ECharts
@@ -786,6 +910,12 @@ export function buildReportChartOption(
       theme[key] = appearance[key];
   }
   const colors = reportSeriesColors(data.palette ?? "ocean", theme.bg);
+  const neutralColor = neutralSeriesColor(theme.bg);
+  const seriesColorMap = assignSeriesColors(
+    input.series.map((s, i) => String(s?.name ?? `Series ${i + 1}`)),
+    colors,
+    { neutralColor },
+  );
   // Legend placement moved out of the canvas; `reportLegendModel` decides
   // whether one renders and what it lists.
   const axisTooltip = input.series.some(
@@ -913,10 +1043,6 @@ export function buildReportChartOption(
       outerBoundsContain: "all",
     },
     series: (() => {
-      const hasSplit = input.series.some(
-        (series) =>
-          series.type === "line" && series.dashedAfter !== undefined,
-      );
       const cutoffsByAxis = new Map();
       const spansByAxis = new Map();
       const trackX = (axisIdx, x) => {
@@ -949,7 +1075,9 @@ export function buildReportChartOption(
       }
       const markedFutureAxes = new Set();
       const built = input.series.flatMap((series, seriesIdx) => {
-        const seriesColor = colors[seriesIdx % colors.length];
+        const seriesColor =
+          seriesColorMap.get(String(series?.name ?? `Series ${seriesIdx + 1}`)) ??
+          colors[seriesIdx % colors.length];
         const base = { type: series.type, name: series.name, animation: false };
         if (["line", "bar", "scatter", "heatmap"].includes(series.type)) {
           Object.assign(
@@ -1019,7 +1147,7 @@ export function buildReportChartOption(
           }
           if (series.type === "scatter")
             base.symbolSize = series.symbolSize ?? 9;
-          if (hasSplit && series.type !== "heatmap") {
+          if (series.type !== "heatmap") {
             base.itemStyle = { ...(base.itemStyle ?? {}), color: seriesColor };
             if (series.type === "line")
               base.lineStyle = { ...base.lineStyle, color: seriesColor };
@@ -1127,9 +1255,19 @@ export function buildReportChartOption(
           };
         }
       } else if (series.type === "pie") {
-        base.data = series.data.map((point) => ({
+        const sliceNames = series.data.map((point, idx) =>
+          String(point?.name ?? `Slice ${idx + 1}`),
+        );
+        const sliceColors = assignSeriesColors(sliceNames, colors, {
+          neutralColor,
+        });
+        base.data = series.data.map((point, idx) => ({
           name: point.name,
           value: point.value,
+          itemStyle: {
+            color:
+              sliceColors.get(sliceNames[idx]) ?? colors[idx % colors.length],
+          },
         }));
         Object.assign(base, pick(series, ["roseType"]));
         base.radius = Array.isArray(series.radius)
@@ -1166,10 +1304,21 @@ export function buildReportChartOption(
             "category",
           ]),
         }));
-        if (series.categories)
-          base.categories = series.categories.map((entry) => ({
+        if (series.categories) {
+          const catNames = series.categories.map((entry, idx) =>
+            String(entry?.name ?? `Group ${idx + 1}`),
+          );
+          const catColors = assignSeriesColors(catNames, colors, {
+            neutralColor,
+          });
+          base.categories = series.categories.map((entry, idx) => ({
             name: entry.name,
+            itemStyle: {
+              color:
+                catColors.get(catNames[idx]) ?? colors[idx % colors.length],
+            },
           }));
+        }
         base.links = series.links.map((link) =>
           pick(link, ["source", "target", "value"]),
         );
