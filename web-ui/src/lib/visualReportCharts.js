@@ -842,8 +842,8 @@ export function buildReportChartOption(
             base.showSymbol = series.data.length <= 60;
             base.symbol = "circle";
             base.lineStyle = { width: 2.5 };
-            // Hovering anywhere along a line highlights its whole series;
-            // see reportChartEmphasis.js for why ECharts' focus cannot.
+            // Hovering/clicking anywhere along a line highlights/pins its whole
+            // series; see reportChartEmphasis.js for why ECharts' focus cannot.
             base.triggerEvent = true;
             if (series.areaStyle) base.areaStyle = { opacity: 0.17 };
           }

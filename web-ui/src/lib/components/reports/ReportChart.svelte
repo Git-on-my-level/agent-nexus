@@ -121,11 +121,56 @@
       instance.dispatchAction({ type: "highlight", ...targetFor(active) });
   });
 
-  /** The legend key of a rendered series, whichever half it is. */
-  function keyOfSeries(index) {
-    const entry = option?.series[index];
-    if (!legend.show || !highlightsByName(entry)) return "";
-    return legend.items.find((item) => item.name === entry.name)?.key ?? "";
+  /** Resolve an ECharts canvas event (hover or click) to its legend key. */
+  function keyOfEvent(event) {
+    if (!legend.show || !event) return "";
+    const entry = Number.isInteger(event.seriesIndex)
+      ? option?.series?.[event.seriesIndex]
+      : null;
+    const type = entry?.type ?? event.seriesType;
+    if (type === "pie") {
+      const sliceName = String(event.name ?? "");
+      return (
+        legend.items.find(
+          (item) => item.dataName && item.dataName === sliceName,
+        )?.key ??
+        (Number.isInteger(event.dataIndex)
+          ? (legend.items.find(
+              (item) => item.key === `slice:${event.dataIndex}`,
+            )?.key ?? "")
+          : "")
+      );
+    }
+    if (type === "graph") {
+      const category = event.data?.category;
+      if (typeof category === "number")
+        return (
+          legend.items.find((item) => item.key === `category:${category}`)
+            ?.key ?? ""
+        );
+      if (typeof category === "string")
+        return (
+          legend.items.find(
+            (item) => item.dataName === category || item.name === category,
+          )?.key ?? ""
+        );
+      return "";
+    }
+    const name = entry?.name ?? event.seriesName;
+    if (name !== undefined && name !== "") {
+      const byName = legend.items.find(
+        (item) => !item.dataName && item.name === name,
+      );
+      if (byName) return byName.key;
+    }
+    if (Number.isInteger(event.seriesIndex)) {
+      return (
+        legend.items.find(
+          (item) => !item.dataName && item.seriesIndex === event.seriesIndex,
+        )?.key ?? ""
+      );
+    }
+    return "";
   }
 
   function clearHighlight() {
@@ -214,10 +259,14 @@
           : null;
         const pointerType =
           event?.event?.pointerType ?? event?.event?.event?.pointerType;
-        if (pointerType !== "touch") hoveredKey = keyOfSeries(next);
+        if (pointerType !== "touch") hoveredKey = keyOfEvent(event);
         if (next === hoveredSeriesIndex) return;
         hoveredSeriesIndex = next;
         refreshVisibleTooltip();
+      });
+      instance.on("click", (event) => {
+        const key = keyOfEvent(event);
+        if (key) togglePin(key);
       });
       instance.on("mouseout", () => (hoveredKey = ""));
       instance.on("globalout", () => {
@@ -290,6 +339,9 @@
               type="button"
               class="chart-legend__item"
               class:chart-legend__item--pinned={pinnedKey === item.key}
+              class:chart-legend__item--active={activeKey === item.key}
+              class:chart-legend__item--muted={Boolean(activeKey) &&
+                activeKey !== item.key}
               aria-pressed={pinnedKey === item.key}
               onclick={() => togglePin(item.key)}
               onpointerenter={(event) => {
@@ -478,10 +530,20 @@
     color: var(--fg-muted);
     font-size: 11px;
     cursor: pointer;
+    transition:
+      opacity 120ms ease,
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease;
   }
-  .chart-legend__item--pinned {
+  .chart-legend__item--pinned,
+  .chart-legend__item--active {
     color: var(--fg);
     background: var(--bg-soft);
+    box-shadow: inset 0 0 0 1px var(--accent-solid);
+  }
+  .chart-legend__item--muted {
+    opacity: 0.45;
   }
   /* A tap leaves :hover behind on touch, which would read as still pinned. */
   @media (hover: hover) {
@@ -518,8 +580,10 @@
       border-radius: 999px;
       font-size: 12px;
     }
-    .chart-legend__item--pinned {
+    .chart-legend__item--pinned,
+    .chart-legend__item--active {
       border-color: var(--accent-solid);
+      box-shadow: none;
     }
   }
   figcaption,
