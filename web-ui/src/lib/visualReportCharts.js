@@ -549,9 +549,23 @@ export function validateReportChart(data, path = "data") {
           "symbolSize",
           "markLine",
           "dashedAfter",
+          "entity",
         ],
-        bar: ["xAxisIndex", "yAxisIndex", "stack", "barWidth", "markLine"],
-        scatter: ["xAxisIndex", "yAxisIndex", "symbolSize", "markLine"],
+        bar: [
+          "xAxisIndex",
+          "yAxisIndex",
+          "stack",
+          "barWidth",
+          "markLine",
+          "entity",
+        ],
+        scatter: [
+          "xAxisIndex",
+          "yAxisIndex",
+          "symbolSize",
+          "markLine",
+          "entity",
+        ],
         pie: ["radius", "center", "roseType"],
         heatmap: ["xAxisIndex", "yAxisIndex", "showValues"],
         graph: ["layout", "links", "symbolSize", "categories"],
@@ -572,6 +586,7 @@ export function validateReportChart(data, path = "data") {
     optional(item, at, "barWidth", (v, p) => numeric(v, p, 1, 80));
     if (item.areaStyle !== undefined)
       object(item.areaStyle, `${at}.areaStyle`, []);
+    optional(item, at, "entity", (v, p) => text(v, p, 80));
     const points = array(
       item.data,
       `${at}.data`,
@@ -691,9 +706,10 @@ export function validateReportChart(data, path = "data") {
     } else if (item.type === "pie") {
       points.forEach((point, j) => {
         const p = `${at}.data[${j}]`;
-        if (object(point, p, ["name", "value"])) {
+        if (object(point, p, ["name", "value"], ["entity"])) {
           text(point.name, `${p}.name`);
           numeric(point.value, `${p}.value`, 0);
+          optional(point, p, "entity", (v, q) => text(v, q, 80));
         }
       });
       if (item.radius !== undefined) {
@@ -730,8 +746,9 @@ export function validateReportChart(data, path = "data") {
       const categoryNames = new Set();
       categories.forEach((entry, j) => {
         const p = `${at}.categories[${j}]`;
-        if (!object(entry, p, ["name"])) return;
+        if (!object(entry, p, ["name"], ["entity"])) return;
         text(entry.name, `${p}.name`);
+        optional(entry, p, "entity", (v, q) => text(v, q, 80));
         if (categoryNames.has(entry.name))
           add(p, "category names must be unique");
         categoryNames.add(entry.name);

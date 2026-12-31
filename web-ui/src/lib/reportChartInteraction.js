@@ -97,6 +97,9 @@ export function reportLegendModel(data, background) {
   const neutralColor = neutralSeriesColor(background);
   const first = series[0];
 
+  const entityOf = (item) =>
+    typeof item?.entity === "string" ? item.entity.trim() : "";
+
   let items = [];
   if (first.type === "pie") {
     const slices = Array.isArray(first.data) ? first.data : [];
@@ -104,37 +107,49 @@ export function reportLegendModel(data, background) {
       String(slice?.name ?? `Slice ${index + 1}`),
     );
     const assigned = assignSeriesColors(names, colors, { neutralColor });
-    items = slices.map((slice, index) => ({
-      key: `slice:${index}`,
-      name: names[index],
-      color: assigned.get(names[index]) ?? colors[index % colors.length],
-      seriesIndex: 0,
-      dataName: String(slice?.name ?? ""),
-    }));
+    items = slices.map((slice, index) => {
+      const entity = entityOf(slice);
+      return {
+        key: `slice:${index}`,
+        name: names[index],
+        color: assigned.get(names[index]) ?? colors[index % colors.length],
+        seriesIndex: 0,
+        dataName: String(slice?.name ?? ""),
+        ...(entity ? { entity } : {}),
+      };
+    });
   } else if (first.type === "graph" && first.categories !== undefined) {
     const categories = Array.isArray(first.categories) ? first.categories : [];
     const names = categories.map((category, index) =>
       String(category?.name ?? `Group ${index + 1}`),
     );
     const assigned = assignSeriesColors(names, colors, { neutralColor });
-    items = categories.map((category, index) => ({
-      key: `category:${index}`,
-      name: names[index],
-      color: assigned.get(names[index]) ?? colors[index % colors.length],
-      seriesIndex: 0,
-      dataName: String(category?.name ?? ""),
-    }));
+    items = categories.map((category, index) => {
+      const entity = entityOf(category);
+      return {
+        key: `category:${index}`,
+        name: names[index],
+        color: assigned.get(names[index]) ?? colors[index % colors.length],
+        seriesIndex: 0,
+        dataName: String(category?.name ?? ""),
+        ...(entity ? { entity } : {}),
+      };
+    });
   } else {
     const names = series.map((entry, index) =>
       String(entry?.name ?? `Series ${index + 1}`),
     );
     const assigned = assignSeriesColors(names, colors, { neutralColor });
-    items = series.map((entry, index) => ({
-      key: `series:${index}`,
-      name: names[index],
-      color: assigned.get(names[index]) ?? colors[index % colors.length],
-      seriesIndex: index,
-    }));
+    items = series.map((entry, index) => {
+      const entity = entityOf(entry);
+      return {
+        key: `series:${index}`,
+        name: names[index],
+        color: assigned.get(names[index]) ?? colors[index % colors.length],
+        seriesIndex: index,
+        ...(entity ? { entity } : {}),
+      };
+    });
   }
 
   const authored = data?.option?.legend?.show;
@@ -361,4 +376,52 @@ export function buildTooltipElement(
 
   if (theme.fg) root.style.color = theme.fg;
   return root;
+}
+
+/** Resolve an ECharts canvas event (hover or click) to its legend key. */
+export function keyOfChartEvent(event, legend, option) {
+  const items = legend?.items ?? [];
+  const hasEntities = items.some((item) => Boolean(item.entity));
+  if ((!legend?.show && !hasEntities) || !event) return "";
+  const entry = Number.isInteger(event.seriesIndex)
+    ? option?.series?.[event.seriesIndex]
+    : null;
+  const type = entry?.type ?? event.seriesType;
+  if (type === "pie") {
+    const sliceName = String(event.name ?? "");
+    return (
+      items.find((item) => item.dataName && item.dataName === sliceName)?.key ??
+      (Number.isInteger(event.dataIndex)
+        ? (items.find((item) => item.key === `slice:${event.dataIndex}`)?.key ??
+          "")
+        : "")
+    );
+  }
+  if (type === "graph") {
+    const category = event.data?.category;
+    if (typeof category === "number")
+      return (
+        items.find((item) => item.key === `category:${category}`)?.key ?? ""
+      );
+    if (typeof category === "string")
+      return (
+        items.find(
+          (item) => item.dataName === category || item.name === category,
+        )?.key ?? ""
+      );
+    return "";
+  }
+  const name = entry?.name ?? event.seriesName;
+  if (name !== undefined && name !== "") {
+    const byName = items.find((item) => !item.dataName && item.name === name);
+    if (byName) return byName.key;
+  }
+  if (Number.isInteger(event.seriesIndex)) {
+    return (
+      items.find(
+        (item) => !item.dataName && item.seriesIndex === event.seriesIndex,
+      )?.key ?? ""
+    );
+  }
+  return "";
 }

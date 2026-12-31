@@ -198,6 +198,7 @@ func (v *validator) chart(raw any, path string) {
 		if x, ok := item["areaStyle"]; ok {
 			object(x, p+".areaStyle", chartAreaStyle, v.add)
 		}
+		v.entity(item, p)
 		maxPoints := 200
 		if typ == "graph" || typ == "sankey" {
 			maxPoints = 120
@@ -444,6 +445,7 @@ func (v *validator) chartPie(item map[string]any, path string, points []any) {
 		if ok {
 			v.text(point["name"], p+".name", 200, false)
 			v.chartNum(point["value"], p+".value", 0, 1e12)
+			v.entity(point, p)
 		}
 	}
 	if x, ok := item["radius"]; ok {
@@ -516,6 +518,7 @@ func (v *validator) chartNetwork(item map[string]any, path, typ string, points [
 			continue
 		}
 		v.text(c["name"], p+".name", 200, false)
+		v.entity(c, p)
 		name, _ := c["name"].(string)
 		if categoryNames[name] {
 			v.add(p, "category names must be unique")

@@ -5,6 +5,7 @@
   import { tooltip } from "$lib/actions/tooltip.js";
   import {
     buildTooltipElement,
+    keyOfChartEvent,
     previousPointValues,
     reportLegendModel,
     reportTooltipModel,
@@ -13,6 +14,7 @@
     highlightsByName,
     seriesEmphasisPatch,
   } from "$lib/reportChartEmphasis.js";
+  import { useReportFocus } from "$lib/reportFocus.svelte.js";
   import {
     NARROW_CHART_WIDTH,
     buildReportChartOption,
@@ -20,6 +22,8 @@
   } from "$lib/visualReportCharts.js";
 
   let { data, title = "Chart" } = $props();
+  const reportFocus = useReportFocus();
+  const swatchToken = Symbol("report-chart-swatches");
   let host = $state();
   let renderer = $state(null);
   let failed = $state(false);
@@ -37,10 +41,56 @@
    */
   const legend = $derived(reportLegendModel(data, appearance.bg));
 
-  /** Pinned stays until clicked again; hovered is transient. */
+  /** Local fallback state for items without `entity` (or standalone charts). */
   let pinnedKey = $state("");
   let hoveredKey = $state("");
-  let activeKey = $derived(hoveredKey || pinnedKey);
+  let hoveredSharedEntity = "";
+
+  const sharedActiveEntity = $derived(reportFocus?.activeEntity ?? "");
+  const sharedPinnedEntity = $derived(reportFocus?.pinnedEntity ?? "");
+  const matchedActiveKeys = $derived(
+    sharedActiveEntity
+      ? legend.items
+          .filter((item) => item.entity === sharedActiveEntity)
+          .map((item) => item.key)
+      : [],
+  );
+  const matchedPinnedKeys = $derived(
+    sharedPinnedEntity
+      ? legend.items
+          .filter((item) => item.entity === sharedPinnedEntity)
+          .map((item) => item.key)
+      : [],
+  );
+  /**
+   * Active legend keys in this chart. Unrelated shared entities (zero matching
+   * items here) leave this chart completely untouched.
+   */
+  const activeKeys = $derived.by(() => {
+    if (hoveredKey) return new Set([hoveredKey]);
+    if (matchedActiveKeys.length > 0) return new Set(matchedActiveKeys);
+    if (pinnedKey) return new Set([pinnedKey]);
+    return new Set();
+  });
+  const pinnedKeys = $derived.by(() => {
+    if (matchedPinnedKeys.length > 0) return new Set(matchedPinnedKeys);
+    if (pinnedKey) return new Set([pinnedKey]);
+    return new Set();
+  });
+
+  // Publish entity -> chart swatch colors so linked tables and metric strips
+  // can echo this chart's exact palette color when highlighting the same entity.
+  $effect(() => {
+    if (!reportFocus) return;
+    const map = new Map();
+    for (const item of legend.items) {
+      if (item.entity && item.color && !map.has(item.entity)) {
+        map.set(item.entity, item.color);
+      }
+    }
+    reportFocus.registerSwatches(swatchToken, map);
+    return () => reportFocus.unregisterSwatches(swatchToken);
+  });
 
   /**
    * Which series the cursor is nearest, so the tooltip can lead with it. An
@@ -102,24 +152,27 @@
   });
 
   /** What the current chart instance shows highlighted. */
-  let drawnKey = "";
+  let drawnSig = "";
 
   /**
-   * Highlight the active series and mute the others. Series are restyled by
-   * name, so both halves of a `dashedAfter` line act as one; pie slices use
-   * ECharts' own highlight. With nothing active the chart is as first drawn.
+   * Highlight active series and mute the others. Series are restyled by name,
+   * so both halves of a `dashedAfter` line—and multiple series sharing one
+   * `entity`—act together; pie slices and graph categories use ECharts actions.
    */
   $effect(() => {
     const instance = chart;
-    const key = activeKey;
-    if (!instance || key === drawnKey) return;
-    drawnKey = key;
+    const keys = activeKeys;
+    const sig = [...keys].sort().join("\0");
+    if (!instance || sig === drawnSig) return;
+    drawnSig = sig;
     const drawn = untrack(() => option);
     const items = untrack(() => legend.items);
     if (highlightsByName(drawn.series[0])) {
-      const name = items.find((item) => item.key === key)?.name ?? "";
+      const names = new Set(
+        items.filter((item) => keys.has(item.key)).map((item) => item.name),
+      );
       instance.setOption({
-        series: seriesEmphasisPatch(drawn, name, {
+        series: seriesEmphasisPatch(drawn, names, {
           cutoffs: untrack(() => cutoffs),
         }),
       });
@@ -130,69 +183,47 @@
         ? { seriesIndex: item.seriesIndex, name: item.dataName }
         : { seriesName: item.name };
     // Highlight runs last so no later downplay clears it.
-    const active = items.find((item) => item.key === key);
     for (const item of items)
-      if (item !== active)
+      if (!keys.has(item.key))
         instance.dispatchAction({ type: "downplay", ...targetFor(item) });
-    if (active)
-      instance.dispatchAction({ type: "highlight", ...targetFor(active) });
+    for (const item of items)
+      if (keys.has(item.key))
+        instance.dispatchAction({ type: "highlight", ...targetFor(item) });
   });
 
-  /** Resolve an ECharts canvas event (hover or click) to its legend key. */
-  function keyOfEvent(event) {
-    if (!legend.show || !event) return "";
-    const entry = Number.isInteger(event.seriesIndex)
-      ? option?.series?.[event.seriesIndex]
-      : null;
-    const type = entry?.type ?? event.seriesType;
-    if (type === "pie") {
-      const sliceName = String(event.name ?? "");
-      return (
-        legend.items.find(
-          (item) => item.dataName && item.dataName === sliceName,
-        )?.key ??
-        (Number.isInteger(event.dataIndex)
-          ? (legend.items.find(
-              (item) => item.key === `slice:${event.dataIndex}`,
-            )?.key ?? "")
-          : "")
-      );
+  const keyOfEvent = (event) => keyOfChartEvent(event, legend, option);
+
+  function itemByKey(key) {
+    return key ? (legend.items.find((item) => item.key === key) ?? null) : null;
+  }
+
+  function hoverItem(key) {
+    const item = itemByKey(key);
+    if (item?.entity && reportFocus) {
+      hoveredKey = "";
+      hoveredSharedEntity = item.entity;
+      reportFocus.hoverEntity(item.entity);
+      return;
     }
-    if (type === "graph") {
-      const category = event.data?.category;
-      if (typeof category === "number")
-        return (
-          legend.items.find((item) => item.key === `category:${category}`)
-            ?.key ?? ""
-        );
-      if (typeof category === "string")
-        return (
-          legend.items.find(
-            (item) => item.dataName === category || item.name === category,
-          )?.key ?? ""
-        );
-      return "";
+    if (hoveredSharedEntity && reportFocus) {
+      reportFocus.clearHoverEntity(hoveredSharedEntity);
+      hoveredSharedEntity = "";
     }
-    const name = entry?.name ?? event.seriesName;
-    if (name !== undefined && name !== "") {
-      const byName = legend.items.find(
-        (item) => !item.dataName && item.name === name,
-      );
-      if (byName) return byName.key;
+    hoveredKey = key;
+  }
+
+  function leaveHover() {
+    hoveredKey = "";
+    if (hoveredSharedEntity && reportFocus) {
+      reportFocus.clearHoverEntity(hoveredSharedEntity);
+      hoveredSharedEntity = "";
     }
-    if (Number.isInteger(event.seriesIndex)) {
-      return (
-        legend.items.find(
-          (item) => !item.dataName && item.seriesIndex === event.seriesIndex,
-        )?.key ?? ""
-      );
-    }
-    return "";
   }
 
   function clearHighlight() {
     pinnedKey = "";
-    hoveredKey = "";
+    leaveHover();
+    reportFocus?.clearPinEntity();
   }
 
   function measure(element) {
@@ -201,9 +232,20 @@
   }
 
   function togglePin(key) {
+    const item = itemByKey(key);
+    if (item?.entity && reportFocus) {
+      pinnedKey = "";
+      hoveredKey = "";
+      hoveredSharedEntity = "";
+      reportFocus.togglePinEntity(item.entity);
+      return;
+    }
+    if (reportFocus && matchedPinnedKeys.length > 0) {
+      reportFocus.clearPinEntity();
+    }
     if (pinnedKey === key) clearHighlight();
     else {
-      hoveredKey = "";
+      leaveHover();
       pinnedKey = key;
     }
   }
@@ -242,6 +284,7 @@
       });
     return () => {
       disposed = true;
+      leaveHover();
       themeObserver.disconnect();
     };
   });
@@ -276,7 +319,7 @@
           : null;
         const pointerType =
           event?.event?.pointerType ?? event?.event?.event?.pointerType;
-        if (pointerType !== "touch") hoveredKey = keyOfEvent(event);
+        if (pointerType !== "touch") hoverItem(keyOfEvent(event));
         if (next === hoveredSeriesIndex) return;
         hoveredSeriesIndex = next;
         refreshVisibleTooltip();
@@ -285,10 +328,10 @@
         const key = keyOfEvent(event);
         if (key) togglePin(key);
       });
-      instance.on("mouseout", () => (hoveredKey = ""));
+      instance.on("mouseout", () => leaveHover());
       instance.on("globalout", () => {
         hoveredSeriesIndex = null;
-        hoveredKey = "";
+        leaveHover();
         lastPoints = null;
       });
       // Touch has no pointer to move away: a tap on empty chart clears.
@@ -302,7 +345,7 @@
       window.addEventListener("resize", resize);
       failed = false;
       ready = true;
-      drawnKey = "";
+      drawnSig = "";
       chart = instance;
     } catch {
       failed = true;
@@ -322,7 +365,8 @@
 
 <svelte:window
   onkeydown={(event) => {
-    if (event.key === "Escape" && pinnedKey) clearHighlight();
+    if (event.key === "Escape" && (pinnedKey || matchedPinnedKeys.length > 0))
+      clearHighlight();
   }}
 />
 
@@ -362,26 +406,27 @@
               class={[
                 "chart-legend__item",
                 {
-                  "chart-legend__item--pinned": pinnedKey === item.key,
-                  "chart-legend__item--active": activeKey === item.key,
+                  "chart-legend__item--pinned": pinnedKeys.has(item.key),
+                  "chart-legend__item--active": activeKeys.has(item.key),
                   "chart-legend__item--muted":
-                    Boolean(activeKey) && activeKey !== item.key,
+                    activeKeys.size > 0 && !activeKeys.has(item.key),
                 },
               ]}
-              aria-pressed={pinnedKey === item.key}
+              aria-pressed={pinnedKeys.has(item.key)}
+              data-entity={item.entity || undefined}
               onclick={() => togglePin(item.key)}
               onpointerenter={(event) => {
-                if (event.pointerType === "mouse") hoveredKey = item.key;
+                if (event.pointerType === "mouse") hoverItem(item.key);
               }}
               onpointerleave={(event) => {
-                if (event.pointerType === "mouse") hoveredKey = "";
+                if (event.pointerType === "mouse") leaveHover();
               }}
               onfocus={(event) => {
                 // A tap also focuses; only keyboard focus previews.
                 if (event.currentTarget.matches(":focus-visible"))
-                  hoveredKey = item.key;
+                  hoverItem(item.key);
               }}
-              onblur={() => (hoveredKey = "")}
+              onblur={() => leaveHover()}
             >
               <span
                 class="chart-legend__swatch"

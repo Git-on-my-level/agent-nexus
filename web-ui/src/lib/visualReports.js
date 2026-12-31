@@ -451,7 +451,7 @@ function validateReport(report) {
                 item,
                 itemPath,
                 ["label", "value", "detail"],
-                ["trend", "trend_label", "tone"],
+                ["trend", "trend_label", "tone", "entity"],
               )
             )
               return;
@@ -463,6 +463,8 @@ function validateReport(report) {
               VISUAL_REPORT_LIMITS.cell,
               true,
             );
+            if (item.entity !== undefined)
+              string(item.entity, `${itemPath}.entity`, 80);
             if (item.tone !== undefined)
               enumeration(item.tone, `${itemPath}.tone`, [
                 "neutral",
@@ -493,14 +495,16 @@ function validateReport(report) {
           (item, itemIndex) => {
             const itemPath = `${dataPath}.items[${itemIndex}]`;
             if (
-              !record(item, itemPath, [
-                "title",
-                "summary",
-                "verdict",
-                "attributes",
-              ])
+              !record(
+                item,
+                itemPath,
+                ["title", "summary", "verdict", "attributes"],
+                ["entity"],
+              )
             )
               return;
+            if (item.entity !== undefined)
+              string(item.entity, `${itemPath}.entity`, 80);
             string(item.title, `${itemPath}.title`);
             string(
               item.summary,
@@ -554,7 +558,10 @@ function validateReport(report) {
         array(data.rows, `${dataPath}.rows`, VISUAL_REPORT_LIMITS.rows).forEach(
           (row, rowIndex) => {
             const rowPath = `${dataPath}.rows[${rowIndex}]`;
-            if (!record(row, rowPath, ["cells", "source_ids"])) return;
+            if (!record(row, rowPath, ["cells", "source_ids"], ["entity"]))
+              return;
+            if (row.entity !== undefined)
+              string(row.entity, `${rowPath}.entity`, 80);
             const cells = array(
               row.cells,
               `${rowPath}.cells`,
