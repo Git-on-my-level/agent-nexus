@@ -188,7 +188,7 @@ func TestSharedMemoryEventHead(t *testing.T) {
 	if p, err := reader.In("w").Events(ctx, "a", &cursor, 0, 10, []string{"decide"}); err != nil || len(p.Events) != 0 {
 		t.Fatalf("seed poll: %+v %v", p, err)
 	}
-	if _, err = writer.ForHuman("h", []WorkspaceID{"w"}).Apply(ctx, r.ID, Event{Kind: "decide", Text: "yes"}); err != nil {
+	if _, err = writer.ForHuman("h", []WorkspaceID{"w"}).Apply(ctx, r.ID, Event{Kind: "decide", Body: "yes"}); err != nil {
 		t.Fatal(err)
 	}
 	if p, err := reader.In("w").Events(ctx, "a", &cursor, 0, 10, []string{"decide"}); err != nil || len(p.Events) != 1 || p.NextCursor != 2 || p.Events[0].Kind != "decide" {
