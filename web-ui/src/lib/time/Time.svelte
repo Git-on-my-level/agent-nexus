@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from "svelte/attachments";
   /**
    * One timestamp, everywhere.
    *
@@ -67,7 +68,7 @@
     {datetime}
     title={label}
     aria-label={label}
-    use:tooltip={label}>{text}</time
+    {@attach fromAction(tooltip, () => label)}>{text}</time
   >
 {:else if client && text}
   <span class="anx-time {className}">{text}</span>

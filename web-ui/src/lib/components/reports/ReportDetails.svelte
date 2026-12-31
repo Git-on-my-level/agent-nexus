@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from "svelte/attachments";
   import { tooltip } from "$lib/actions/tooltip.js";
   import RefText from "$lib/components/RefText.svelte";
   import UnavailableValue from "$lib/components/UnavailableValue.svelte";
@@ -27,6 +28,15 @@
       36 - ((value - minimum) / range) * 30,
     ]);
   }
+  const metrics = $derived(
+    panel.type === "metric-strip"
+      ? panel.data.items.map((item) => ({
+          item,
+          metric: metricValue(item.value),
+          points: item.trend ? sparkline(item.trend) : null,
+        }))
+      : [],
+  );
   const line = (points) => points.map((point) => point.join(",")).join(" ");
   const area = (points) => `0,39 ${line(points)} 160,39`;
 </script>
@@ -47,17 +57,16 @@
   </div>
 {:else if panel.type === "metric-strip"}
   <div class="metrics">
-    {#each panel.data.items as item}
+    {#each metrics as { item, metric, points }}
       <!-- A metric tile is sized for a number. A missing one is an em dash
            with the reason on hover, never a paragraph at 40px. -->
-      {@const metric = metricValue(item.value)}
       <div class="metric" data-tone={item.tone ?? "neutral"}>
         <p class="metric-label">{item.label}</p>
         <strong
           class="metric-value"
-          use:tooltip={metric.available
-            ? { text: metric.text, ifClipped: true }
-            : ""}
+          {@attach fromAction(tooltip, () =>
+            metric.available ? { text: metric.text, ifClipped: true } : "",
+          )}
         >
           {#if metric.available}{metric.text}{:else}<UnavailableValue
               reason={metric.reason}
@@ -66,8 +75,7 @@
         <p class="metric-detail">
           <RefText text={item.detail} {...refProps()} />
         </p>
-        {#if item.trend}
-          {@const points = sparkline(item.trend)}
+        {#if points}
           <svg
             viewBox="0 0 160 42"
             role="img"

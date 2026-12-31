@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from "svelte/attachments";
   import { revealInRow } from "$lib/actions/revealInRow.js";
   import { scrollEdges } from "$lib/actions/scrollEdges.js";
   import Icon from "$lib/components/ui/Icon.svelte";
@@ -45,34 +46,93 @@
   }
 </script>
 
+{#snippet panelGrid(node, sliceLast, children, grid = gridPlacement(node, children, panels))}
+  <div
+    class={["placement", { authored: grid.authored }]}
+    style:--minimum={PANEL_FIT_WIDTH[grid.tier] + "px"}
+    style:--columns={grid.columns}
+  >
+    {#each grid.cells as cell, i}
+      <div class={[cell.spanClass, { full: cell.full }]}>
+        {@render layout(children[i], sliceLast)}
+      </div>
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet switches(node, active, buttonClass)}
+  {#each node.items ?? [] as item}
+    <button
+      type="button"
+      role="tab"
+      class={[buttonClass, { selected: active?.id === item.id }]}
+      aria-selected={active?.id === item.id}
+      {@attach fromAction(revealInRow, () => active?.id === item.id)}
+      onclick={() => selectSwitch(node.id, item.id)}
+    >
+      {item.label}
+    </button>
+  {/each}
+{/snippet}
+
+{#snippet switchLayout(node, active, sliceLast)}
+  {#if node.type === "switch"}
+    <div class="report-switch" data-report-switch={node.id}>
+      <div class="report-switch-bar">
+        {#if node.label}
+          <span class="report-switch-label">{node.label}</span>
+        {/if}
+        <div
+          class="report-switch-group"
+          {@attach fromAction(scrollEdges)}
+          role="tablist"
+          aria-label={node.label ?? node.id}
+        >
+          {@render switches(node, active, "report-switch-btn")}
+        </div>
+      </div>
+      <div class="report-switch-panel" role="tabpanel">
+        {#each active?.children ?? node.children ?? [] as child}
+          {@render layout(child, active?.slice_last ?? sliceLast)}
+        {/each}
+      </div>
+    </div>
+  {:else}
+    <div class="report-tabs" data-report-tabs={node.id}>
+      <div
+        class="report-tabs-bar"
+        {@attach fromAction(scrollEdges)}
+        role="tablist"
+        aria-label={node.id}
+      >
+        {@render switches(node, active, "report-tab-btn")}
+      </div>
+      <div class="report-tabs-panel" role="tabpanel">
+        {#each active?.children ?? [] as child}
+          {@render layout(child, sliceLast)}
+        {/each}
+      </div>
+    </div>
+  {/if}
+{/snippet}
+
 {#snippet layout(node, sliceLast = null)}
   {#if node.type === "panel"}
-    {@const panel = panels.get(node.panel_id)}
-    {#if panel}<DataPanel
-        {panel}
+    {#if panels.has(node.panel_id)}
+      <DataPanel
+        panel={panels.get(node.panel_id)}
         {now}
         sources={report.sources}
         {sliceLast}
         {sharedProvenance}
-      />{/if}
+      />
+    {/if}
   {:else if node.type === "grid"}
-    {@const children = node.children.filter((child) =>
-      layoutHasVisiblePanels(child, panels),
+    {@render panelGrid(
+      node,
+      sliceLast,
+      node.children.filter((child) => layoutHasVisiblePanels(child, panels)),
     )}
-    {@const grid = gridPlacement(node, children, panels)}
-    <div
-      class="placement"
-      class:authored={grid.authored}
-      style:--minimum={PANEL_FIT_WIDTH[grid.tier] + "px"}
-      style:--columns={grid.columns}
-    >
-      {#each children as child, i}
-        {@const cell = grid.cells[i]}
-        <div class={cell.spanClass} class:full={cell.full}>
-          {@render layout(child, sliceLast)}
-        </div>
-      {/each}
-    </div>
   {:else if node.type === "disclosure"}
     <details class="report-disclosure" open={node.open}>
       <summary>{node.title}</summary>
@@ -103,72 +163,8 @@
         {#each node.children as child}{@render layout(child, sliceLast)}{/each}
       </div>
     </details>
-  {:else if node.type === "switch"}
-    {@const active = activeSwitchItem(node)}
-    {@const nextSlice = active?.slice_last ?? sliceLast}
-    {@const branch = active?.children ?? node.children ?? []}
-    <div class="report-switch" data-report-switch={node.id}>
-      <div class="report-switch-bar">
-        {#if node.label}
-          <span class="report-switch-label">{node.label}</span>
-        {/if}
-        <div
-          class="report-switch-group"
-          use:scrollEdges
-          role="tablist"
-          aria-label={node.label ?? node.id}
-        >
-          {#each node.items ?? [] as item}
-            {@const isSelected = active?.id === item.id}
-            <button
-              type="button"
-              role="tab"
-              class="report-switch-btn"
-              class:selected={isSelected}
-              aria-selected={isSelected}
-              use:revealInRow={isSelected}
-              onclick={() => selectSwitch(node.id, item.id)}
-            >
-              {item.label}
-            </button>
-          {/each}
-        </div>
-      </div>
-      <div class="report-switch-panel" role="tabpanel">
-        {#each branch as child}{@render layout(child, nextSlice)}{/each}
-      </div>
-    </div>
-  {:else if node.type === "tabs"}
-    {@const active = activeSwitchItem(node)}
-    <div class="report-tabs" data-report-tabs={node.id}>
-      <div
-        class="report-tabs-bar"
-        use:scrollEdges
-        role="tablist"
-        aria-label={node.id}
-      >
-        {#each node.items ?? [] as item}
-          {@const isSelected = active?.id === item.id}
-          <button
-            type="button"
-            role="tab"
-            class="report-tab-btn"
-            class:selected={isSelected}
-            aria-selected={isSelected}
-            use:revealInRow={isSelected}
-            onclick={() => selectSwitch(node.id, item.id)}
-          >
-            {item.label}
-          </button>
-        {/each}
-      </div>
-      <div class="report-tabs-panel" role="tabpanel">
-        {#each active?.children ?? [] as child}{@render layout(
-            child,
-            sliceLast,
-          )}{/each}
-      </div>
-    </div>
+  {:else if node.type === "switch" || node.type === "tabs"}
+    {@render switchLayout(node, activeSwitchItem(node), sliceLast)}
   {:else}
     <section>
       {#if node.title}<h3>{node.title}</h3>{/if}

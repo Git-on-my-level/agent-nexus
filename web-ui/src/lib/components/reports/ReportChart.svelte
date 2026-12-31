@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from "svelte/attachments";
   import { onMount, untrack } from "svelte";
   import { scrollEdges } from "$lib/actions/scrollEdges.js";
   import { tooltip } from "$lib/actions/tooltip.js";
@@ -334,8 +335,7 @@
   {#if option}
     <div
       bind:this={host}
-      class="chart-surface"
-      class:chart-unavailable={failed}
+      class={["chart-surface", { "chart-unavailable": failed }]}
       role="img"
       aria-label={`${title}. Chart values are available in the data table below.`}
     ></div>
@@ -359,11 +359,15 @@
           <li>
             <button
               type="button"
-              class="chart-legend__item"
-              class:chart-legend__item--pinned={pinnedKey === item.key}
-              class:chart-legend__item--active={activeKey === item.key}
-              class:chart-legend__item--muted={Boolean(activeKey) &&
-                activeKey !== item.key}
+              class={[
+                "chart-legend__item",
+                {
+                  "chart-legend__item--pinned": pinnedKey === item.key,
+                  "chart-legend__item--active": activeKey === item.key,
+                  "chart-legend__item--muted":
+                    Boolean(activeKey) && activeKey !== item.key,
+                },
+              ]}
               aria-pressed={pinnedKey === item.key}
               onclick={() => togglePin(item.key)}
               onpointerenter={(event) => {
@@ -386,7 +390,10 @@
               ></span>
               <span
                 class="chart-legend__name"
-                use:tooltip={{ text: item.name, ifClipped: true }}
+                {@attach fromAction(tooltip, () => ({
+                  text: item.name,
+                  ifClipped: true,
+                }))}
                 >{item.name}</span
               >
             </button>
@@ -401,7 +408,7 @@
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <div
         class="chart-table-scroll"
-        use:scrollEdges
+        {@attach fromAction(scrollEdges)}
         tabindex="0"
         role="region"
         aria-label={`${title} data`}

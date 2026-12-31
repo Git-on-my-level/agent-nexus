@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from "svelte/attachments";
   import {
     metricChartData,
     slicePanelData,
@@ -69,6 +70,7 @@
   );
   let rawData = $derived(fallback?.data ?? panel.data ?? {});
   let data = $derived(slicePanelData(panel.type, rawData, sliceLast));
+  const metric = $derived(metricValue(data.value, { unit: data.unit }));
   let showMeta = $derived(
     Boolean(fallback) ||
       status.stale ||
@@ -78,6 +80,24 @@
       status.text !== sharedProvenance,
   );
 </script>
+
+{#snippet meter(cell, pct, label = cell.label ?? `${Math.round(pct)}%`)}
+  <span
+    class="cell-meter"
+    data-tone={cell.tone ?? "neutral"}
+    role="progressbar"
+    aria-valuenow={Math.round(pct)}
+    aria-valuemin={0}
+    aria-valuemax={100}
+    aria-label={label}
+  >
+    <span class="cell-meter-track"
+      ><span class="cell-meter-fill" style:width={`${pct}%`}
+      ></span></span
+    >
+    <span class="cell-meter-label">{label}</span>
+  </span>
+{/snippet}
 
 <article
   class="report-panel"
@@ -90,8 +110,10 @@
       {#if panel.title}<h3>{panel.title}</h3>{/if}
       {#if showMeta}
         <p
-          class="report-panel-meta"
-          class:warning={status.stale || status.unavailable}
+          class={[
+            "report-panel-meta",
+            { warning: status.stale || status.unavailable },
+          ]}
         >
           {status.text}
           {#if fallback}
@@ -108,7 +130,6 @@
   {#if status.unavailable && !fallback}
     {#if panel.message}<p class="report-panel-note">{panel.message}</p>{/if}
   {:else if panel.type === "metric"}
-    {@const metric = metricValue(data.value, { unit: data.unit })}
     <strong class="report-metric"
       >{#if metric.available}{metric.text}{:else}<UnavailableValue
           reason={metric.reason}
@@ -119,7 +140,7 @@
   {:else if panel.type === "metric-chart" && data.points?.length}
     <ReportChart data={metricChartData(data)} title={panel.title} />
   {:else if ["table", "evidence-table"].includes(panel.type) && data.columns?.length && data.rows?.length}
-    <div class="report-table-wrap" use:scrollEdges>
+    <div class="report-table-wrap" {@attach fromAction(scrollEdges)}>
       <table aria-label={panel.title}>
         <thead
           ><tr
@@ -129,27 +150,10 @@
         >
         <tbody
           >{#each data.rows as row}<tr>
-              {#each data.columns.keys() as i}
-                {@const cell = (row.cells ?? row)[i]}
+              {#each data.columns.map((_, i) => (row.cells ?? row)[i]) as cell}
                 <td>
                   {#if isMeterCell(cell)}
-                    {@const pct = meterPercent(cell.meter)}
-                    {@const label = cell.label ?? `${Math.round(pct)}%`}
-                    <span
-                      class="cell-meter"
-                      data-tone={cell.tone ?? "neutral"}
-                      role="progressbar"
-                      aria-valuenow={Math.round(pct)}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-label={label}
-                    >
-                      <span class="cell-meter-track"
-                        ><span class="cell-meter-fill" style:width={`${pct}%`}
-                        ></span></span
-                      >
-                      <span class="cell-meter-label">{label}</span>
-                    </span>
+                    {@render meter(cell, meterPercent(cell.meter))}
                   {:else if isPillCell(cell)}
                     <span class="cell-pill" data-tone={cell.tone ?? "neutral"}
                       >{cell.pill}</span

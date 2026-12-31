@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from "svelte/attachments";
   import "./deskRail.css";
   import Icon from "$lib/components/ui/Icon.svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
@@ -43,12 +44,10 @@
   <div class="rail-scroll">
     <div class="rail-group">
       {#each MAILBOX_ORDER as box (box)}
-        {@const on = store.mailbox === box}
         <button
-          class="rail-item"
-          class:is-active={on}
+          class={["rail-item", { "is-active": store.mailbox === box }]}
           type="button"
-          aria-current={on ? "page" : undefined}
+          aria-current={store.mailbox === box ? "page" : undefined}
           data-mailbox={box}
           onclick={() => pickMailbox(box)}
         >
@@ -77,8 +76,7 @@
       <h2 class="rail-label" id="nx-ws-label">Workspaces</h2>
       <div class="rail-group" role="group" aria-labelledby="nx-ws-label">
         <button
-          class="rail-item"
-          class:is-active={store.scope === "all"}
+          class={["rail-item", { "is-active": store.scope === "all" }]}
           type="button"
           aria-pressed={store.scope === "all"}
           onclick={() => pickScope("all")}
@@ -88,10 +86,8 @@
           <span class="rail-count">{store.countFor("inbox", "all") || ""}</span>
         </button>
         {#each store.workspaces as ws, i (ws.key)}
-          {@const label = ws.label || ws.key}
           <button
-            class="rail-item"
-            class:is-active={store.scope === ws.key}
+            class={["rail-item", { "is-active": store.scope === ws.key }]}
             type="button"
             aria-pressed={store.scope === ws.key}
             onclick={() => pickScope(ws.key)}
@@ -103,7 +99,10 @@
             <span
               class="rail-item-label"
               translate="no"
-              use:tooltip={{ text: label, ifClipped: true }}>{label}</span
+              {@attach fromAction(tooltip, () => ({
+                text: ws.label || ws.key,
+                ifClipped: true,
+              }))}>{ws.label || ws.key}</span
             >
             <span class="rail-count"
               >{store.countFor("inbox", ws.key) || ""}</span
@@ -132,7 +131,7 @@
       class="icon-btn"
       type="button"
       aria-label={themeLabel}
-      use:tooltip={themeLabel}
+      {@attach fromAction(tooltip, () => themeLabel)}
       onclick={() => theme.toggle()}
     >
       <Icon name={theme.resolved === "dark" ? "sun" : "moon"} />

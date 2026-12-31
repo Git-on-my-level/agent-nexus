@@ -42,7 +42,7 @@
   <span class="pg-row-tags">{@render tags?.()}</span>
   <span class="pg-row-detail">{detail}</span>
   <span class="pg-row-meta">{meta}</span>
-  <span class="pg-row-trailing" class:is-reveal={revealTrailing}
+  <span class={["pg-row-trailing", { "is-reveal": revealTrailing }]}
     >{@render trailing?.()}</span
   >
 </svelte:element>

@@ -66,8 +66,7 @@
 {/if}
 {#if prose}
   <div
-    class="prose ask-prose"
-    class:is-clamped={long && !full}
+    class={["prose ask-prose", { "is-clamped": long && !full }]}
     id={proseId}
     data-ask-prose
   >
@@ -136,8 +135,7 @@
     {/if}
     {#if due}
       <span
-        class="decision-due"
-        class:tone-danger={due.tone === "danger"}
+        class={["decision-due", { "tone-danger": due.tone === "danger" }]}
         title={formatAbsoluteDateTime(ctx.decideBy)}
         data-ask-decide-by><Icon name="clock" />Decide {due.text}</span
       >

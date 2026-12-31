@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from "svelte/attachments";
   import HeadlineText from "$lib/components/ui/HeadlineText.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
@@ -89,7 +90,7 @@
         <button
           class="crumb-link is-initiative"
           type="button"
-          use:tooltip={headlineTip(crumbTitle)}
+          {@attach fromAction(tooltip, () => headlineTip(crumbTitle))}
           data-subject-ref={crumb.ref}
           onclick={() => (store.drawer = true)}
           ><HeadlineText h={crumbTitle} /></button
@@ -112,10 +113,10 @@
       <button
         class="crumb-link"
         type="button"
-        use:tooltip={{
+        {@attach fromAction(tooltip, () => ({
           text: `Split from ${parentTitle.full}`,
           ifClipped: !parentTitle.cut,
-        }}
+        }))}
         onclick={openParent}>Split from <HeadlineText h={parentTitle} /></button
       >
     {/if}
@@ -136,7 +137,7 @@
   {:else if due || wait || presence || (row.mailbox === "snoozed" && row.snoozed_until) || row.mailbox === "done"}
     <p class="thread-status" data-component="ThreadStatus">
       {#if due}
-        <span class="crumb-due" class:tone-danger={due.tone === "danger"}
+        <span class={["crumb-due", { "tone-danger": due.tone === "danger" }]}
           ><Icon name="clock" />{due.text}</span
         >
       {/if}
@@ -154,10 +155,14 @@
       {#if wait}
         {#if due}<span class="sep">·</span>{/if}
         <span
-          class="receipt-pill"
-          class:tone-ok={receipt.tone === "ok"}
-          class:tone-warn={receipt.tone === "warn"}
-          class:tone-danger={receipt.tone === "danger"}
+          class={[
+            "receipt-pill",
+            {
+              "tone-ok": receipt.tone === "ok",
+              "tone-warn": receipt.tone === "warn",
+              "tone-danger": receipt.tone === "danger",
+            },
+          ]}
           data-receipt={receipt.kind}
           title={receipt.title}
           ><i class="dot {wait.dot}" aria-hidden="true"

@@ -9,8 +9,7 @@
 </script>
 
 <button
-  class="summary-fold"
-  class:is-open={open}
+  class={["summary-fold", { "is-open": open }]}
   type="button"
   data-component="SummaryFold"
   aria-expanded={open}

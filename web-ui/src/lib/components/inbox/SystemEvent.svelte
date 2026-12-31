@@ -70,9 +70,13 @@
   </div>
 {:else if entry}
   <div
-    class="system-event"
-    class:is-danger={kind.tone === "danger"}
-    class:is-decided={kind.tone === "decided"}
+    class={[
+      "system-event",
+      {
+        "is-danger": kind.tone === "danger",
+        "is-decided": kind.tone === "decided",
+      },
+    ]}
     data-component="SystemEvent"
     data-subtype={entry.subtype}
   >

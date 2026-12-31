@@ -13,9 +13,13 @@
 </script>
 
 <div
-  class="decision-banner"
-  class:is-warn={banner.tone === "warn"}
-  class:is-entering={banner.fresh}
+  class={[
+    "decision-banner",
+    {
+      "is-warn": banner.tone === "warn",
+      "is-entering": banner.fresh,
+    },
+  ]}
   data-component="DecisionBanner"
   role="status"
 >

@@ -99,8 +99,7 @@
       </span>
     </div>
     <button
-      class="icon-btn"
-      class:is-on={filtersOn(store.filters)}
+      class={["icon-btn", { "is-on": filtersOn(store.filters) }]}
       type="button"
       aria-label="Filter threads"
       aria-haspopup="menu"

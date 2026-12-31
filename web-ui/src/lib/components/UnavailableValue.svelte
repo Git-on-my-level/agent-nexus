@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from "svelte/attachments";
   /**
    * A value that is not there: an em dash, with the reason on hover.
    *
@@ -28,7 +29,7 @@
   data-unavailable
   aria-label={title}
   role="img"
-  use:tooltip={title}>—</span
+  {@attach fromAction(tooltip, () => title)}>—</span
 >
 
 <style>

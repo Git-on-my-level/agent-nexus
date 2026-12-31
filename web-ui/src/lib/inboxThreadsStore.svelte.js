@@ -3,7 +3,8 @@
  * `source`: `{ unified, workspaces: [{ key, label, hue, organizationSlug,
  * workspaceSlug, client, scope }], listThreads({ mailbox, scope, q, filter,
  * signal }) => Promise<{ threads, counts, perWorkspace }> }`.
- * Reads live here; writes live in inboxThreadActions.js.
+ * The list and detail readers coordinate requests for this store.
+ * Writes live in inboxThreadActions.js.
  */
 import {
   EMPTY_COUNTS,
@@ -12,14 +13,12 @@ import {
   nextRowKey,
   normalizeCounts,
   normalizeMailbox,
-  rowKey,
   sortThreads,
   splitRowKey,
 } from "./inboxThreadModel.js";
 import { isDeskWorkspace } from "./inboxSources.js";
-import { createDetailPrefetcher } from "./inboxDetailPrefetch.js";
-import { createDetailRetry } from "./inboxDetailRetry.js";
-import { createInboxListCache, listQueryKey } from "./inboxListCache.js";
+import { createInboxListReader } from "./inboxListReader.js";
+import { createInboxDetailReader } from "./inboxDetailReader.js";
 import { InboxPickerRoster } from "./inboxPickerRoster.svelte.js";
 import { createInboxActions } from "./inboxThreadActions.js";
 import { fallbackHints, resolveRecipient } from "./inboxRecipientFallback.js";
@@ -96,28 +95,10 @@ export class InboxThreadsStore {
   workspaces = $derived(this.source?.workspaces ?? []);
   hasFilters = $derived(filtersOn(this.filters) || Boolean(this.q.trim()));
 
-  #listRead = null;
-  #detailRead = null;
-  #listAbort = null;
-  #detailAbort = null;
-  #listSeq = 0;
+  #listReader = createInboxListReader(this);
+  #detailReader = createInboxDetailReader(this);
   #roster = new InboxPickerRoster(this);
-  #retry = createDetailRetry({ onRetrying: (v) => (this.detailRetrying = v) });
-  #detailGeneration = new Map();
   #denials = new Map();
-  #writes = 0;
-  #reconcile = false;
-  #externalEvents = new Set();
-  #recentEvents = new Set();
-  #scheduled = false;
-  /** Query the current `rows` were read for, and when. */
-  #rowsQuery = "";
-  #rowsAt = 0;
-  #lists = createInboxListCache({ now: () => this.now() });
-  #prefetch = createDetailPrefetcher({
-    load: (key, signal) => this.#warmDetail(key, signal),
-    now: () => this.now(),
-  });
   epoch = 0;
   disposed = false;
 
@@ -268,211 +249,27 @@ export class InboxThreadsStore {
     return sortThreads(rows);
   }
 
-  /** @param {any[]} threads */
-  #withKeys(threads) {
-    const single = this.workspaces[0]?.key ?? "";
-    return (threads ?? []).map((t) => {
-      const workspaceKey = String(t.workspaceKey ?? single);
-      return { ...t, workspaceKey, key: rowKey(workspaceKey, t.thread_id) };
-    });
-  }
-
   refresh({ quiet = false, detail = quiet, preview = true } = {}) {
-    const query = listQueryKey(this);
-    const current = this.#listRead;
-    if (current?.seq === this.#listSeq && current.query === query) {
-      current.detail ||= detail;
-      current.preview ||= preview;
-      if (!quiet) this.loading = true;
-      return current.promise;
-    }
-    const read = { query, seq: this.#listSeq + 1, quiet, detail, preview };
-    this.#listRead = read;
-    read.promise = this.#fetchList(read).finally(() => {
-      if (this.#listRead === read) {
-        this.#listRead = null;
-        this.#schedule();
-      }
-    });
-    return read.promise;
-  }
-
-  async #fetchList(read) {
-    const { quiet } = read;
-    if (typeof this.source?.listThreads !== "function") return;
-    this.#listAbort?.abort();
-    const abort = new AbortController();
-    this.#listAbort = abort;
-    const seq = ++this.#listSeq;
-    if (!quiet) this.loading = true;
-    try {
-      const filter =
-        Object.entries(this.filters).find(([, on]) => on)?.[0] ?? "";
-      const result = await this.source.listThreads({
-        mailbox: this.mailbox,
-        scope: this.scope,
-        q: this.q.trim(),
-        filter,
-        signal: abort.signal,
-      });
-      if (seq !== this.#listSeq) return;
-      this.rows = this.#withKeys(result?.threads);
-      this.#rowsQuery = read.query;
-      this.#rowsAt = this.now();
-      this.counts = normalizeCounts(result?.counts);
-      this.perWorkspace = result?.perWorkspace ?? {};
-      this.error = "";
-      this.loaded = true;
-      if (read.preview && this.mailbox === "inbox" && !this.liveRows.length)
-        void this.#loadWaitingPreview();
-    } catch (error) {
-      if (abort.signal.aborted || seq !== this.#listSeq) return;
-      this.error = error?.message || "Threads could not be loaded.";
-      // The shell badge is the read every page makes. A denial here revokes
-      // every display snapshot for this reader, same as a denied brief.
-      const status = error?.status ?? error?.coreHttpStatus;
-      if (status === 401 || status === 403) {
-        this.clearReader();
-        for (const scope of new Set(
-          this.workspaces.map((ws) => ws.scope).filter(Boolean),
-        ))
-          purgeWorkspaceViews(scope, error);
-      }
-      return;
-    } finally {
-      if (seq === this.#listSeq) this.loading = false;
-    }
-    if (
-      read.detail &&
-      seq === this.#listSeq &&
-      this.selectedKey &&
-      !this.pending[this.selectedKey]?.length
-    )
-      void this.loadDetail(this.selectedKey, { quiet: true });
-  }
-
-  async #loadWaitingPreview() {
-    const seq = this.#listSeq;
-    try {
-      const result = await this.source.listThreads({
-        mailbox: "waiting",
-        scope: this.scope,
-        q: "",
-        filter: "",
-      });
-      if (seq !== this.#listSeq) return;
-      this.waitingPreview = sortThreads(this.#withKeys(result?.threads)).slice(
-        0,
-        6,
-      );
-    } catch {
-      if (seq === this.#listSeq) this.waitingPreview = [];
-    }
+    return this.#listReader.refresh({ quiet, detail, preview });
   }
 
   loadDetail(key, { quiet = false } = {}) {
-    const generation = this.#detailGeneration.get(key);
-    const current = this.#detailRead;
-    if (
-      current?.key === key &&
-      current.generation === generation &&
-      !this.#detailAbort?.signal.aborted
-    )
-      return current.promise;
-    const read = { key, generation };
-    this.#detailRead = read;
-    read.promise = this.#fetchDetail(key, quiet, generation).finally(() => {
-      if (this.#detailRead === read) this.#detailRead = null;
-    });
-    return read.promise;
+    return this.#detailReader.loadDetail(key, quiet);
   }
 
-  async #fetchDetail(key, quiet, generation) {
-    const client = this.clientFor(key);
-    const { threadId } = splitRowKey(key);
-    if (!client || !threadId) return;
-    this.#detailAbort?.abort();
-    const abort = new AbortController();
-    this.#detailAbort = abort;
-    const stale = () =>
-      abort.signal.aborted || generation !== this.#detailGeneration.get(key);
-    if (!quiet) {
-      this.detailLoading = !this.details[key];
-      this.detailError = "";
-    }
-    try {
-      // A warm-up already on the wire for this thread is joined, not repeated.
-      const get = () => client.get(threadId, { signal: abort.signal });
-      const warming = this.#prefetch.claim(key);
-      const detail = await (warming ? warming.catch(get) : get());
-      if (stale()) return;
-      this.applyDetail(key, detail);
-      this.#prefetch.mark(key);
-      this.#retry.succeeded(key);
-      this.detailError = "";
-      return detail;
-    } catch (error) {
-      if (stale()) return;
-      const { source } = this.perWorkspace[splitRowKey(key).workspaceKey] ?? {};
-      const run = () => this.selectedKey === key && this.loadDetail(key);
-      if (this.#retry.failed(key, error, { source, run })) return;
-      this.deny(key, error);
-      if (!quiet || !this.details[key])
-        this.detailError = error?.message || "This thread could not be loaded.";
-    } finally {
-      if (this.#detailAbort === abort) this.detailLoading = false;
-    }
-  }
-
-  // Warm a thread's detail on hover/focus or J/K; bounded & cancellable.
   prefetchDetail(key) {
-    if (!key || this.disposed || key === this.selectedKey) return;
-    if (!this.clientFor(key) || !splitRowKey(key).threadId) return;
-    void this.#prefetch.prefetch(key);
+    this.#detailReader.prefetchDetail(key);
   }
+
   cancelPrefetch(key) {
-    this.#prefetch.cancel(key);
-  }
-  async #warmDetail(key, signal) {
-    const generation = this.#detailGeneration.get(key);
-    const epoch = this.epoch;
-    const era = this.#prefetch.era;
-    let detail;
-    try {
-      detail = await this.clientFor(key).get(splitRowKey(key).threadId, {
-        signal,
-      });
-    } catch (error) {
-      if (
-        !signal.aborted &&
-        epoch === this.epoch &&
-        era === this.#prefetch.era &&
-        generation === this.#detailGeneration.get(key)
-      )
-        this.deny(key, error);
-      throw error;
-    }
-    if (
-      signal.aborted ||
-      epoch !== this.epoch ||
-      era !== this.#prefetch.era ||
-      generation !== this.#detailGeneration.get(key)
-    )
-      throw new Error("Stale thread detail.");
-    this.applyDetail(key, detail);
-    return detail;
+    this.#detailReader.cancelPrefetch(key);
   }
 
   clearReader() {
     this.actions.dispose?.();
-    this.#lists.clear();
-    this.#prefetch.clear();
-    this.#rowsQuery = "";
     this.epoch++;
-    this.#listSeq++;
-    this.#listAbort?.abort();
-    this.#detailAbort?.abort();
-    this.#retry.stop();
+    this.#listReader.clear();
+    this.#detailReader.clear();
     this.loading = this.detailLoading = this.loaded = false;
     this.selectedKey = "";
     this.reading = false;
@@ -487,12 +284,7 @@ export class InboxThreadsStore {
       this.picks =
         {};
     this.ghost = this.banner = this.toast = this.zeroNote = null;
-    this.#recentEvents.clear();
-    this.#externalEvents.clear();
-    this.#detailGeneration.clear();
     this.#denials.clear();
-    this.#reconcile = false;
-    this.#writes = 0;
   }
 
   accessVersion(key) {
@@ -508,19 +300,13 @@ export class InboxThreadsStore {
       const transitions = { ...this.transitions };
       delete transitions[key];
       this.transitions = transitions;
-      this.#listSeq++;
-      this.#listAbort?.abort();
-      this.loading = false;
-      this.#detailGeneration.set(
-        key,
-        (this.#detailGeneration.get(key) ?? 0) + 1,
-      );
+      this.#listReader.cancel();
+      this.#detailReader.invalidate(key);
       const details = { ...this.details };
       delete details[key];
       this.details = details;
       this.rows = this.rows.filter((r) => r.key !== key);
-      this.#lists.remove(key);
-      this.#prefetch.invalidate(key);
+      this.#listReader.cache.remove(key);
       this.waitingPreview = this.waitingPreview.filter((r) => r.key !== key);
       if (this.ghost?.row?.key === key) this.ghost = null;
       if (this.banner?.key === key) this.banner = null;
@@ -530,38 +316,26 @@ export class InboxThreadsStore {
   }
 
   beginWrite(key) {
-    this.#writes++;
-    this.#detailGeneration.set(key, (this.#detailGeneration.get(key) ?? 0) + 1);
-    this.#prefetch.invalidate(key);
-    this.#listSeq++;
-    this.#listAbort?.abort();
-    this.loading = false;
+    this.#detailReader.invalidate(key);
+    this.#listReader.beginWrite();
     return this.epoch;
   }
 
   finishWrite(epoch) {
     if (epoch !== this.epoch) return;
-    this.#writes--;
-    this.#schedule();
+    this.#listReader.finishWrite();
   }
 
   applyMutation(key, detail) {
     if (!detail?.thread) return;
-    this.#detailGeneration.set(key, (this.#detailGeneration.get(key) ?? 0) + 1);
-    this.#listSeq++;
-    this.loading = false;
-    for (const entry of detail.entries ?? []) {
-      if (entry.id) this.#recentEvents.add(entry.id);
-    }
-    while (this.#recentEvents.size > 512)
-      this.#recentEvents.delete(this.#recentEvents.values().next().value);
+    this.#detailReader.advance(key);
+    this.#listReader.recordMutation(detail);
     this.applyDetail(key, detail);
-    this.#prefetch.mark(key);
+    this.#detailReader.mark(key);
     if (key === this.selectedKey) {
       this.detailLoading = false;
       this.detailError = "";
     }
-    this.#reconcile = true;
   }
 
   patchCounts(key, from, to) {
@@ -595,42 +369,8 @@ export class InboxThreadsStore {
   invalidate(events) {
     if (events?.some((e) => e?.type === "agents_changed"))
       this.#roster.expire();
-    let external = false;
-    for (const event of events?.length ? events : [null]) {
-      const id = event?.id || "";
-      if (id && this.#recentEvents.has(id)) continue;
-      this.#externalEvents.add(id);
-      external = true;
-    }
     // Someone else changed the workspace: no warmed detail is known fresh.
-    if (external) this.#prefetch.invalidate();
-    if (this.#externalEvents.size > 512) this.#externalEvents = new Set([""]);
-    this.#schedule();
-  }
-
-  #schedule() {
-    if (
-      this.disposed ||
-      this.#writes ||
-      this.#scheduled ||
-      (!this.#externalEvents.size && !this.#reconcile)
-    )
-      return;
-    // An event received during a read may have committed after its snapshot.
-    // Reconcile once on completion, sharing that trailing read across bursts.
-    if (this.#listRead?.seq === this.#listSeq) return;
-    this.#scheduled = true;
-    queueMicrotask(() => {
-      this.#scheduled = false;
-      if (this.disposed || this.#writes) return;
-      const external = [...this.#externalEvents].some(
-        (id) => !this.#recentEvents.has(id),
-      );
-      this.#externalEvents.clear();
-      if (!external && !this.#reconcile) return;
-      this.#reconcile = false;
-      void this.refresh({ quiet: true, detail: external, preview: external });
-    });
+    if (this.#listReader.invalidate(events)) this.#detailReader.expireAll();
   }
 
   /** Store a fresh InboxThreadDetail and fold its summary into the list row. */
@@ -642,7 +382,7 @@ export class InboxThreadsStore {
     if (this.rows.some((r) => r.key === key))
       this.rows = this.rows.map((r) => (r.key === key ? { ...r, ...row } : r));
     else if (row.mailbox === this.mailbox) this.rows = [...this.rows, row];
-    this.#lists.apply(row);
+    this.#listReader.cache.apply(row);
     if (this.ghost?.row?.key === key && row.mailbox === this.mailbox)
       this.ghost = null;
   }
@@ -656,37 +396,13 @@ export class InboxThreadsStore {
   }
 
   select(key, { push = true, confirmed = false } = {}) {
-    this.#retry.keepOnly(key);
-    if (!key) {
-      this.#detailAbort?.abort();
-      this.selectedKey = "";
-      this.reading = false;
-      if (push) this.onSelect("");
-      return;
-    }
-    if (this.ghost && this.ghost.row.key !== key) this.ghost = null;
-    if (this.banner && this.banner.key !== key) this.banner = null;
-    this.zeroNote = null;
-    this.drawer = false;
-    this.selectedKey = key;
-    this.reading = true;
-    if (push) this.onSelect(key);
-    const row = this.rowByKey(key);
-    if (confirmed) return;
-    // Warmed or just read, with no change reported since: nothing to fetch.
-    if (this.details[key] && this.#prefetch.fresh(key)) {
-      this.#detailAbort?.abort();
-      this.detailLoading = false;
-      this.detailError = "";
-      return Promise.resolve(this.details[key].detail);
-    }
-    return this.loadDetail(key);
+    return this.#detailReader.select(key, { push, confirmed });
   }
 
   /** Fold a few fields into a row here and in every remembered list. */
   patchRow(key, fields) {
     this.rows = this.rows.map((r) => (r.key === key ? { ...r, ...fields } : r));
-    this.#lists.patch(key, fields);
+    this.#listReader.cache.patch(key, fields);
   }
 
   /** J / K: move through the visible list. */
@@ -717,50 +433,17 @@ export class InboxThreadsStore {
 
   setMailbox(mailbox, { autoSelect = false } = {}) {
     this.resetView();
-    this.#keepList();
+    this.#listReader.keepList();
     this.mailbox = normalizeMailbox(mailbox);
     this.reading = false;
-    return this.#showList(autoSelect);
+    return this.#listReader.showList(autoSelect);
   }
 
   setScope(scope, { autoSelect = false } = {}) {
     this.resetView();
-    this.#keepList();
+    this.#listReader.keepList();
     this.scope = scope || "all";
-    return this.#showList(autoSelect);
-  }
-
-  /** Remember the list on screen before the query changes. */
-  #keepList() {
-    if (this.#rowsQuery)
-      this.#lists.set(this.#rowsQuery, this.rows, this.#rowsAt);
-  }
-
-  /**
-   * Paint the list last seen for the new query at once and revalidate it
-   * quietly; with nothing remembered, load it as before.
-   */
-  #showList(autoSelect) {
-    const query = listQueryKey(this);
-    const seen =
-      query === this.#rowsQuery
-        ? { rows: this.rows, at: this.#rowsAt }
-        : this.#lists.get(query);
-    if (seen) {
-      this.rows = seen.rows;
-      this.#rowsQuery = query;
-      this.#rowsAt = seen.at;
-      this.#autoSelect(autoSelect);
-    }
-    return this.refresh({ quiet: Boolean(seen), detail: false }).then(() =>
-      this.#autoSelect(autoSelect),
-    );
-  }
-
-  #autoSelect(enabled) {
-    if (!enabled) return;
-    const current = this.liveRows.find((r) => r.key === this.selectedKey);
-    if (!current) this.select(this.liveRows[0]?.key ?? "", { push: false });
+    return this.#listReader.showList(autoSelect);
   }
 
   setQuery(q) {

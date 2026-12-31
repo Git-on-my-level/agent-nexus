@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from "svelte/attachments";
   import { tick, untrack } from "svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import { replyDraftTarget } from "$lib/inboxThreadSend.js";
@@ -389,8 +390,7 @@
   <footer class="composer-dock" data-component="ThreadComposer">
     {#if hasProposal}
       <button
-        class="jump-chip"
-        class:is-visible={!decisionVisible}
+        class={["jump-chip", { "is-visible": !decisionVisible }]}
         type="button"
         tabindex={decisionVisible ? -1 : 0}
         onclick={onJump}
@@ -400,10 +400,14 @@
     {/if}
     <div class="reading-col">
       <div
-        class="composer"
-        class:is-open={open}
-        class:is-note={noting}
-        class:has-long-send={noting || followUp || recordOnly}
+        class={[
+          "composer",
+          {
+            "is-open": open,
+            "is-note": noting,
+            "has-long-send": noting || followUp || recordOnly,
+          },
+        ]}
         bind:this={box}
       >
         {#if reroute}
@@ -562,15 +566,14 @@
           </button>
           <textarea
             bind:this={input}
-            class="composer-input"
-            class:is-shaking={shaking}
+            class={["composer-input", { "is-shaking": shaking }]}
             name="reply"
             rows="1"
             {placeholder}
             aria-label={answering ? "Answer" : noting ? "Note" : "Reply"}
             autocomplete="off"
             value={draft}
-            use:durableDraft={target}
+            {@attach fromAction(durableDraft, () => target)}
             oninput={onInput}
             onkeydown={onKeydown}
             onfocus={() => (focused = true)}

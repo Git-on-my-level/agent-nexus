@@ -15,10 +15,30 @@ import (
 	"time"
 )
 
+// Standalone context queries (including authentication, dashboards and
+// webhook configuration) are SELECTs. Exec and write transactions stay on DB.
+type storeDB struct {
+	*sql.DB
+	reads *sql.DB
+}
+
+func (db storeDB) QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error) {
+	return db.reads.QueryContext(ctx, q, args...)
+}
+
+func (db storeDB) QueryRowContext(ctx context.Context, q string, args ...any) *sql.Row {
+	return db.reads.QueryRowContext(ctx, q, args...)
+}
+
 type SQLiteStore struct {
-	db      *sql.DB
-	mu      sync.Mutex
-	changed chan struct{}
+	db        storeDB
+	heads     map[WorkspaceID]cachedHead
+	wal       string
+	sharedMem bool
+	seed      sync.Mutex
+	active    map[Agent]time.Time
+	mu        sync.RWMutex
+	changed   chan struct{}
 }
 
 func Open(path string) (*SQLiteStore, error) {
@@ -45,14 +65,57 @@ func Open(path string) (*SQLiteStore, error) {
 		db.Close()
 		return nil, err
 	}
-	s := &SQLiteStore{db: db, changed: make(chan struct{})}
-	if err := s.write(context.Background(), migrateCounts); err != nil {
+	s := &SQLiteStore{db: storeDB{db, db}, heads: make(map[WorkspaceID]cachedHead), active: make(map[Agent]time.Time), changed: make(chan struct{})}
+	if err := s.write(context.Background(), func(tx *sql.Tx) error {
+		if err := migrateCounts(tx); err != nil {
+			return err
+		}
+		_, err := tx.Exec("CREATE INDEX IF NOT EXISTS workspace_cursor ON desk_outbox(workspace_id,seq)")
+		return err
+	}); err != nil {
 		db.Close()
 		return nil, err
 	}
+	// SQLite reports an empty filename for temporary and in-memory databases.
+	var file string
+	if err = db.QueryRow("SELECT file FROM pragma_database_list WHERE name='main'").Scan(&file); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if file != "" && params.Get("mode") != "memory" {
+		// Configure every physical connection and leave read transactions deferred.
+		uri := url.URL{Scheme: "file", Path: file, RawQuery: "mode=ro&_pragma=busy_timeout(5000)&_pragma=query_only(ON)"}
+		reads, err := sql.Open("sqlite", uri.String())
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+		reads.SetMaxOpenConns(4)
+		reads.SetMaxIdleConns(4)
+		if err = reads.Ping(); err != nil {
+			reads.Close()
+			db.Close()
+			return nil, err
+		}
+		s.db.reads = reads
+		s.wal = file + "-wal"
+	} else if strings.EqualFold(params.Get("cache"), "shared") {
+		// Named shared in-memory DBs have no observable WAL across handles.
+		s.sharedMem = true
+	}
 	return s, nil
 }
-func (s *SQLiteStore) Close() error { return s.db.Close() }
+func (s *SQLiteStore) Close() error {
+	s.mu.Lock()
+	clear(s.heads)
+	close(s.changed)
+	s.changed = make(chan struct{})
+	s.mu.Unlock()
+	if s.db.reads != s.db.DB {
+		return errors.Join(s.db.reads.Close(), s.db.Close())
+	}
+	return s.db.Close()
+}
 func (s *SQLiteStore) write(ctx context.Context, f func(*sql.Tx) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -87,7 +150,7 @@ func (s *scope) Create(ctx context.Context, id AgentID, q Ask, tell bool) (r Rec
 	}
 	q.LintWarnings = nil
 	hash := sha256.Sum256(pack([]any{q, tell}))
-	created := false
+	var head eventHead
 	var rejection *LintError
 	err = s.write(ctx, func(tx *sql.Tx) error {
 		var prev []byte
@@ -125,24 +188,23 @@ func (s *scope) Create(ctx context.Context, id AgentID, q Ask, tell bool) (r Rec
 					return err
 				}
 				if err == nil && prior.Agent == id && prior.ClosedAt == nil {
-					if _, err = save(tx, prior, Event{Actor: Agent{id, s.w}, Kind: "superseded", At: now}); err != nil {
+					if _, err = head.save(tx, prior, Event{Actor: Agent{id, s.w}, Kind: "superseded", At: now}); err != nil {
 						return err
 					}
 				}
 			}
 		}
-		created = true
 		if _, err = tx.Exec("INSERT INTO desk_asks VALUES(?,?,?,?,?,?,?)", s.w, tid, id, q.Key, hash[:], pack(q.stored()), tell); err != nil {
 			return err
 		}
-		_, err = save(tx, Thread{}, Event{Kind: kind, Receipt: r, Ask: q, Actor: Agent{id, s.w}, At: now, validated: true})
+		_, err = head.save(tx, Thread{}, Event{Kind: kind, Receipt: r, Ask: q, Actor: Agent{id, s.w}, At: now, validated: true})
 		return err
 	})
 	if err == nil && rejection != nil {
 		return Receipt{}, rejection
 	}
-	if err == nil && created {
-		s.notify()
+	if err == nil && head > 0 {
+		s.notify(head)
 	}
 	return
 }
@@ -161,6 +223,7 @@ func (s *scope) Apply(ctx context.Context, id ThreadID, e Event) (out Thread, er
 		}
 		e.Actor = s.h
 	}
+	var head eventHead
 	var replay bool
 	var rejection *LintError
 	err = s.write(ctx, func(tx *sql.Tx) error {
@@ -216,14 +279,14 @@ func (s *scope) Apply(ctx context.Context, id ThreadID, e Event) (out Thread, er
 				return err
 			}
 		}
-		out, err = save(tx, t, e)
+		out, err = head.save(tx, t, e)
 		return err
 	})
 	if err == nil && rejection != nil {
 		return Thread{}, rejection
 	}
 	if err == nil && !replay {
-		s.notify()
+		s.notify(head)
 	}
 	return
 }
@@ -264,6 +327,14 @@ func checkRequest(tx *sql.Tx, r Receipt, e Event, record bool) (bool, error) {
 }
 
 func save(tx *sql.Tx, before Thread, e Event) (Thread, error) {
+	var head eventHead
+	return head.save(tx, before, e)
+}
+
+// Carry the last sequence through multi-event transactions, publishing only after commit.
+type eventHead int64
+
+func (head *eventHead) save(tx *sql.Tx, before Thread, e Event) (Thread, error) {
 	t, fx, err := Transition(before, e)
 	if err != nil {
 		return t, err
@@ -300,6 +371,7 @@ func save(tx *sql.Tx, before Thread, e Event) (Thread, error) {
 		if _, err = tx.Exec("INSERT INTO desk_outbox(workspace_id,id,thread_id,data,seq,actor_kind,agent_id,kind,created_at) VALUES(?,?,?,?,?,?,?,?,?)", w, key, id, pack(o), o.Seq, t.Last.Actor.Kind, t.Agent, f.Kind, e.At.Format(time.RFC3339Nano)); err != nil {
 			return t, err
 		}
+		*head = eventHead(o.Seq)
 		if _, err = tx.Exec("INSERT INTO desk_deliveries VALUES(?,?,?,?,?,0,NULL,NULL)", w, key, t.Agent, Recorded, e.At.UnixNano()); err != nil {
 			return t, err
 		}

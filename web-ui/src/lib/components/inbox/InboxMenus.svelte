@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from "svelte/attachments";
   import { tooltip } from "$lib/actions/tooltip.js";
   import { theme } from "$lib/stores/theme.svelte.js";
   import { snoozePresets } from "$lib/inboxThreadModel.js";
@@ -120,7 +121,10 @@
           ><span
             class="menu-account-name"
             translate="no"
-            use:tooltip={{ text: me.name, ifClipped: true }}>{me.name}</span
+            {@attach fromAction(tooltip, () => ({
+              text: me.name,
+              ifClipped: true,
+            }))}>{me.name}</span
           >{#if me.secondary}<span class="menu-item-sub">{me.secondary}</span
             >{/if}</span
         >
