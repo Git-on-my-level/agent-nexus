@@ -101,7 +101,11 @@ describe("where a send leaves the thread", () => {
     const inbox = store.countFor("inbox");
     await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS + 10);
     await sent;
-    return { optimistic, inbox, banner: store.banner.text };
+    return {
+      optimistic,
+      inbox,
+      banner: store.banner?.text ?? store.zeroNote?.text ?? store.toast?.text ?? "",
+    };
   }
 
   it.each([false, undefined])(
@@ -137,7 +141,7 @@ describe("where a send leaves the thread", () => {
     expect(r.banner).toBe("Reply saved — ask stays open in Inbox.");
   });
 
-  it("sends a free-form answer and a decision to Done", async () => {
+  it("sends a free-form answer and a decision to Done and clears Inbox immediately", async () => {
     const done = { mailbox: "done", turn: "needs_agent" };
     const free = await opened(
       desk({}, [proposal({ alternatives: null })], { reply: done }),
@@ -145,6 +149,9 @@ describe("where a send leaves the thread", () => {
     const a = await send(free, () => free.actions.reply(KEY("a"), "Noon"));
     expect(a.optimistic.mailbox).toBe("done");
     expect(a.banner).toContain("Moved to Done.");
+    expect(free.visibleRows).toEqual([]);
+    expect(free.ghost).toBeNull();
+    expect(free.selectedKey).toBe("");
 
     const core = desk({ proposal_revision: 3 }, [proposal()], { decide: done });
     const store = await opened(core);
@@ -152,12 +159,39 @@ describe("where a send leaves the thread", () => {
       store.actions.pick(KEY("a"), proposal(), 1, null, "After 5pm"),
     );
     expect(b.banner).toContain("Moved to Done.");
+    expect(store.visibleRows).toEqual([]);
+    expect(store.ghost).toBeNull();
+    expect(store.selectedKey).toBe("");
     expect(core.client.decide.mock.calls[0][1]).toMatchObject({
       option_id: "opt_b",
       response_text: "LAN only",
       comment: "After 5pm",
       proposal_revision: 3,
     });
+  });
+
+  it("removes a resolved or decided item from Inbox immediately and advances to the next row", async () => {
+    const core = fakeCore([
+      thread("a", { has_open_proposal: true }),
+      thread("b", { has_open_proposal: true }),
+    ]);
+    core.client.get.mockImplementation(async (id) =>
+      detailOf(core.threads.get(id), [proposal({ id: `${id}:0`, inbox_item_id: id })]),
+    );
+    const store = makeStore(core);
+    await store.refresh();
+    store.select(KEY("a"));
+    await flush();
+
+    // Resolve moves immediately out of visibleRows without leaving a ghost row.
+    const resolving = store.actions.resolve(KEY("a"));
+    await flush();
+    expect(store.visibleRows.map((r) => r.key)).toEqual([KEY("b")]);
+    await resolving;
+    expect(store.visibleRows.map((r) => r.key)).toEqual([KEY("b")]);
+    expect(store.ghost).toBeNull();
+    expect(store.selectedKey).toBe(KEY("b"));
+    expect(store.toast?.text).toContain("Moved to Done.");
   });
 
   it("answers the revision on screen, not a newer one in the list", async () => {
