@@ -60,12 +60,12 @@ var (
 	calloutData     = Shape{Required: []string{"tone", "text"}, Optional: []string{"label"}, Enums: map[string][]string{"tone": {"info", "success", "warning", "critical"}}}
 	metricData      = Shape{Required: []string{"value"}, Optional: []string{"unit"}, Notes: map[string]string{"value": "number within ±1e12, or text"}}
 	metricStripData = Shape{Required: []string{"items"}, Notes: map[string]string{"items": "1–6 items"}}
-	metricStripItem = Shape{Required: []string{"label", "value", "detail"}, Optional: []string{"trend", "trend_label", "tone"}, Enums: map[string][]string{"tone": {"neutral", "positive", "negative"}}, Notes: map[string]string{"value": "text", "detail": "text, may be empty", "trend": "2–50 numbers", "trend_label": "required with trend"}}
+	metricStripItem = Shape{Required: []string{"label", "value", "detail"}, Optional: []string{"trend", "trend_label", "tone", "entity"}, Enums: map[string][]string{"tone": {"neutral", "positive", "negative"}}, Notes: map[string]string{"value": "text", "detail": "text, may be empty", "trend": "2–50 numbers", "trend_label": "required with trend", "entity": "optional cross-panel focus key, at most 80 characters"}}
 	comparisonData  = Shape{Required: []string{"items"}, Notes: map[string]string{"items": "2–4 items"}}
-	comparisonItem  = Shape{Required: []string{"title", "summary", "verdict", "attributes"}, Enums: map[string][]string{"verdict": {"recommended", "neutral", "caution"}}, Notes: map[string]string{"attributes": "1–10 items"}}
+	comparisonItem  = Shape{Required: []string{"title", "summary", "verdict", "attributes"}, Optional: []string{"entity"}, Enums: map[string][]string{"verdict": {"recommended", "neutral", "caution"}}, Notes: map[string]string{"attributes": "1–10 items", "entity": "optional cross-panel focus key, at most 80 characters"}}
 	comparisonAttr  = Shape{Required: []string{"label", "value"}}
 	tableData       = Shape{Required: []string{"columns", "rows"}, Notes: map[string]string{"columns": "1–12 strings", "rows": "0–200 rows"}}
-	tableRow        = Shape{Required: []string{"cells", "source_ids"}, Notes: map[string]string{"cells": "one string, {meter, label?, tone?} or {pill, tone?} per column", "source_ids": "a subset of the panel's source_ids"}}
+	tableRow        = Shape{Required: []string{"cells", "source_ids"}, Optional: []string{"entity"}, Notes: map[string]string{"cells": "one string, {meter, label?, tone?} or {pill, tone?} per column", "source_ids": "a subset of the panel's source_ids", "entity": "optional cross-panel focus key, at most 80 characters"}}
 	tableCellMeter  = Shape{Required: []string{"meter"}, Optional: []string{"label", "tone"}, Enums: map[string][]string{"tone": {"neutral", "info", "positive", "warning", "danger"}}, Notes: map[string]string{"meter": "finite number in 0..1", "label": "optional text, at most 80 characters"}}
 	tableCellPill   = Shape{Required: []string{"pill"}, Optional: []string{"tone"}, Enums: map[string][]string{"tone": {"neutral", "info", "positive", "warning", "danger"}}, Notes: map[string]string{"pill": "nonempty text, at most 80 characters"}}
 	milestoneData   = Shape{Required: []string{"items"}, Notes: map[string]string{"items": "0–100 items"}}
@@ -93,8 +93,8 @@ var (
 	// chartSeriesFields are the fields each series type accepts beyond type,
 	// name and data.
 	chartSeriesFields = map[string][]string{
-		"line": {"xAxisIndex", "yAxisIndex", "stack", "smooth", "step", "areaStyle", "symbolSize", "markLine", "dashedAfter"}, "bar": {"xAxisIndex", "yAxisIndex", "stack", "barWidth", "markLine"},
-		"scatter": {"xAxisIndex", "yAxisIndex", "symbolSize", "markLine"}, "pie": {"radius", "center", "roseType"}, "heatmap": {"xAxisIndex", "yAxisIndex", "showValues"},
+		"line": {"xAxisIndex", "yAxisIndex", "stack", "smooth", "step", "areaStyle", "symbolSize", "markLine", "dashedAfter", "entity"}, "bar": {"xAxisIndex", "yAxisIndex", "stack", "barWidth", "markLine", "entity"},
+		"scatter": {"xAxisIndex", "yAxisIndex", "symbolSize", "markLine", "entity"}, "pie": {"radius", "center", "roseType"}, "heatmap": {"xAxisIndex", "yAxisIndex", "showValues"},
 		"graph": {"links", "symbolSize", "categories"}, "sankey": {"links", "orient"}, "treemap": nil,
 	}
 	chartSeriesRequired = map[string][]string{"graph": {"type", "name", "data", "layout"}}
@@ -113,12 +113,12 @@ var (
 	}
 	chartMarkLine      = Shape{Required: []string{"data"}, Notes: map[string]string{"data": "1–6 lines"}}
 	chartMarkLineDatum = Shape{Required: []string{"name"}, Optional: []string{"xAxis", "yAxis"}, Notes: map[string]string{"xAxis": "exactly one of xAxis or yAxis, on a value or time axis"}}
-	chartPiePoint      = Shape{Required: []string{"name", "value"}}
+	chartPiePoint      = Shape{Required: []string{"name", "value"}, Optional: []string{"entity"}, Notes: map[string]string{"entity": "optional cross-panel focus key, at most 80 characters"}}
 	chartGraphNode     = Shape{Required: []string{"id", "name"}, Optional: []string{"value", "x", "y", "symbolSize", "category"}, Notes: map[string]string{"category": "index into the series categories"}}
 	chartSankeyNode    = Shape{Required: []string{"name"}}
 	chartGraphLink     = Shape{Required: []string{"source", "target"}, Optional: []string{"value"}, Notes: map[string]string{"source": "node id", "target": "node id"}}
 	chartSankeyLink    = Shape{Required: []string{"source", "target", "value"}, Notes: map[string]string{"source": "node name", "target": "node name"}}
-	chartGraphCategory = Shape{Required: []string{"name"}}
+	chartGraphCategory = Shape{Required: []string{"name"}, Optional: []string{"entity"}, Notes: map[string]string{"entity": "optional cross-panel focus key, at most 80 characters"}}
 	chartTreeNode      = Shape{Required: []string{"name"}, Optional: []string{"value", "children"}, Notes: map[string]string{"value": "leaves only", "children": "nodes of the same shape"}}
 )
 

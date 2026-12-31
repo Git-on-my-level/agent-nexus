@@ -53,11 +53,11 @@ function collectCutoffs(series, supplied) {
   return byAxis;
 }
 
-function markLinePatch(entry, { active, activeName, color, isTimeAxis, cutoffs }) {
+function markLinePatch(entry, { active, hasActive, color, isTimeAxis, cutoffs }) {
   const ml = entry.markLine;
   const mutedColor = ml.lineStyle?.color ?? "#a1a7b4";
   const baseZ = ml.z ?? 5;
-  if (!activeName) {
+  if (!hasActive) {
     return {
       z: baseZ,
       data: ml.data.map((line) => {
@@ -129,14 +129,27 @@ function markLinePatch(entry, { active, activeName, color, isTimeAxis, cutoffs }
 
 /**
  * Merge patches, one per rendered series, for `setOption({ series })`.
- * An empty `activeName` restores every series to how it was built.
+ * An empty `activeNames` restores every series to how it was built.
+ *
+ * Accepts a single series name string, a Set/iterable of active series names
+ * (for cross-panel entity highlighting when multiple series share one entity),
+ * or an empty value.
  *
  * @param {{ series: Array<object>, color: string[], xAxis?: object | Array<object> }} option the drawn option
- * @param {string} activeName
+ * @param {string | Iterable<string> | null | undefined} activeNames
  * @param {{ cutoffs?: Map<number, Set<number>> }} [context]
  */
-export function seriesEmphasisPatch(option, activeName, { cutoffs } = {}) {
+export function seriesEmphasisPatch(option, activeNames, { cutoffs } = {}) {
   const { series, color: palette } = option;
+  const activeSet =
+    typeof activeNames === "string"
+      ? activeNames
+        ? new Set([activeNames])
+        : new Set()
+      : activeNames
+        ? new Set([...activeNames].filter(Boolean))
+        : new Set();
+  const hasActive = activeSet.size > 0;
   const names = [...new Set(series.map((entry) => entry.name))];
   const xAxes = Array.isArray(option.xAxis)
     ? option.xAxis
@@ -146,8 +159,8 @@ export function seriesEmphasisPatch(option, activeName, { cutoffs } = {}) {
   const cutoffsByAxis = collectCutoffs(series, cutoffs);
 
   return series.map((entry) => {
-    const active = Boolean(activeName) && entry.name === activeName;
-    const fade = activeName && !active ? MUTED_OPACITY : 1;
+    const active = hasActive && activeSet.has(entry.name);
+    const fade = hasActive && !active ? MUTED_OPACITY : 1;
     const color =
       entry.lineStyle?.color ??
       entry.itemStyle?.color ??
@@ -157,7 +170,7 @@ export function seriesEmphasisPatch(option, activeName, { cutoffs } = {}) {
       const axisIdx = entry.xAxisIndex ?? 0;
       patch.markLine = markLinePatch(entry, {
         active,
-        activeName,
+        hasActive,
         color,
         isTimeAxis: xAxes[axisIdx]?.type === "time",
         cutoffs: cutoffsByAxis.get(axisIdx),
@@ -168,7 +181,7 @@ export function seriesEmphasisPatch(option, activeName, { cutoffs } = {}) {
     const lineWidth = active ? ACTIVE_WIDTH[type] : width;
     patch.lineStyle = {
       width: lineWidth,
-      opacity: activeName ? fade : opacity,
+      opacity: hasActive ? fade : opacity,
     };
     // ECharts also emphasizes the half under the pointer, and every line the
     // axis pointer crosses: neither may look different from its series.

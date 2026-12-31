@@ -1,6 +1,11 @@
 <script>
   import { fromAction } from "svelte/attachments";
   import {
+    normalizeEntity,
+    shouldIgnoreInteractiveClick,
+    useReportFocus,
+  } from "$lib/reportFocus.svelte.js";
+  import {
     metricChartData,
     slicePanelData,
     snapshotStatus,
@@ -18,6 +23,7 @@
     sliceLast = null,
     sharedProvenance = "",
   } = $props();
+  const reportFocus = useReportFocus();
   function hasData(type, data) {
     if (!data) return false;
     switch (type) {
@@ -79,6 +85,38 @@
       !sharedProvenance ||
       status.text !== sharedProvenance,
   );
+  const activeEntity = $derived(reportFocus?.activeEntity ?? "");
+  const pinnedEntity = $derived(reportFocus?.pinnedEntity ?? "");
+  const tableRows = $derived.by(() => {
+    if (!["table", "evidence-table"].includes(panel.type) || !data.rows?.length)
+      return [];
+    const rows = data.rows.map((row) => ({
+      row,
+      cells: data.columns.map((_, i) => (row.cells ?? row)[i]),
+      entity: normalizeEntity(row?.entity),
+    }));
+    const hasMatch =
+      Boolean(activeEntity) && rows.some((r) => r.entity === activeEntity);
+    return rows.map((entry) => {
+      const interactive = Boolean(entry.entity && reportFocus);
+      const active =
+        Boolean(entry.entity) &&
+        Boolean(activeEntity) &&
+        entry.entity === activeEntity;
+      const pinned =
+        Boolean(entry.entity) &&
+        Boolean(pinnedEntity) &&
+        entry.entity === pinnedEntity;
+      return {
+        ...entry,
+        interactive,
+        active,
+        pinned,
+        dimmed: hasMatch && !active,
+        color: active ? (reportFocus?.colorFor(entry.entity) ?? "") : "",
+      };
+    });
+  });
 </script>
 
 {#snippet meter(cell, pct, label = cell.label ?? `${Math.round(pct)}%`)}
@@ -149,8 +187,42 @@
           ></thead
         >
         <tbody
-          >{#each data.rows as row}<tr>
-              {#each data.columns.map((_, i) => (row.cells ?? row)[i]) as cell}
+          >{#each tableRows as item}
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions, a11y_role_supports_aria_props_implicit -->
+            <tr
+              class={{
+                "entity-row": item.interactive,
+                "entity-active": item.active,
+                "entity-pinned": item.pinned,
+                "entity-dimmed": item.dimmed,
+              }}
+              style:--entity-color={item.color || undefined}
+              data-entity={item.entity || undefined}
+              tabindex={item.interactive ? 0 : undefined}
+              aria-pressed={item.interactive ? item.pinned : undefined}
+              onpointerenter={(event) => {
+                if (item.interactive && event.pointerType === "mouse")
+                  reportFocus.hoverEntity(item.entity);
+              }}
+              onpointerleave={(event) => {
+                if (item.interactive && event.pointerType === "mouse")
+                  reportFocus.clearHoverEntity(item.entity);
+              }}
+              onclick={(event) => {
+                if (item.interactive && !shouldIgnoreInteractiveClick(event))
+                  reportFocus.togglePinEntity(item.entity);
+              }}
+              onkeydown={(event) => {
+                if (
+                  item.interactive &&
+                  (event.key === "Enter" || event.key === " ")
+                ) {
+                  event.preventDefault();
+                  reportFocus.togglePinEntity(item.entity);
+                }
+              }}
+            >
+              {#each item.cells as cell}
                 <td>
                   {#if isMeterCell(cell)}
                     {@render meter(cell, meterPercent(cell.meter))}
@@ -275,10 +347,40 @@
     border-top: 1px solid var(--border-subtle);
   }
   tbody tr {
-    transition: background-color var(--dur-1);
+    transition:
+      background-color var(--dur-1),
+      opacity var(--dur-1);
   }
   tbody tr:hover {
     background: var(--bg-hover);
+  }
+  tbody tr.entity-row {
+    cursor: pointer;
+  }
+  tbody tr.entity-row:focus-visible {
+    outline: 2px solid var(--entity-color, var(--accent));
+    outline-offset: -2px;
+  }
+  tbody tr.entity-active {
+    background: color-mix(
+      in srgb,
+      var(--entity-color, var(--accent)) 12%,
+      transparent
+    );
+    color: var(--text-primary);
+  }
+  tbody tr.entity-active td:first-child {
+    box-shadow: inset 3px 0 0 var(--entity-color, var(--accent));
+  }
+  tbody tr.entity-pinned {
+    background: color-mix(
+      in srgb,
+      var(--entity-color, var(--accent)) 16%,
+      transparent
+    );
+  }
+  tbody tr.entity-dimmed {
+    opacity: 0.48;
   }
   .cell-meter {
     --meter-color: var(--accent);

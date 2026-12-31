@@ -3,6 +3,7 @@
   import { revealInRow } from "$lib/actions/revealInRow.js";
   import { scrollEdges } from "$lib/actions/scrollEdges.js";
   import Icon from "$lib/components/ui/Icon.svelte";
+  import { provideReportFocus } from "$lib/reportFocus.svelte.js";
   import { commonSnapshotProvenance } from "$lib/reportSources.js";
   import DataPanel from "./DataPanel.svelte";
   import { PANEL_FIT_WIDTH } from "./panelFit.js";
@@ -14,6 +15,15 @@
   } from "./reportLayout.js";
 
   let { report, now = Date.now() } = $props();
+  const reportFocus = provideReportFocus();
+  let lastFocusReport = null;
+  $effect(() => {
+    const current = report;
+    if (lastFocusReport && lastFocusReport !== current) {
+      reportFocus.clearPinEntity();
+    }
+    lastFocusReport = current;
+  });
   let switchOverrides = $state.raw({ forReport: null, byId: {} });
   let panels = $derived(
     new Map(report.panels.map((panel) => [panel.id, panel])),
@@ -173,6 +183,13 @@
     </section>
   {/if}
 {/snippet}
+
+<svelte:window
+  onkeydown={(event) => {
+    if (event.key === "Escape" && reportFocus.pinnedEntity)
+      reportFocus.clearPinEntity();
+  }}
+/>
 
 <section aria-label="Snapshot report">
   {#if report.title || report.summary || sharedProvenance}

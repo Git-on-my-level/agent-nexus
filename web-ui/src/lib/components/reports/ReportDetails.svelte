@@ -3,6 +3,11 @@
   import { tooltip } from "$lib/actions/tooltip.js";
   import RefText from "$lib/components/RefText.svelte";
   import UnavailableValue from "$lib/components/UnavailableValue.svelte";
+  import {
+    normalizeEntity,
+    shouldIgnoreInteractiveClick,
+    useReportFocus,
+  } from "$lib/reportFocus.svelte.js";
   import { metricValue } from "$lib/unavailableValue.js";
   let {
     panel,
@@ -12,6 +17,9 @@
     onpreview = null,
     onpreviewclose = null,
   } = $props();
+  const reportFocus = useReportFocus();
+  const activeEntity = $derived(reportFocus?.activeEntity ?? "");
+  const pinnedEntity = $derived(reportFocus?.pinnedEntity ?? "");
   const refProps = () => ({
     resolved,
     organizationSlug,
@@ -28,15 +36,64 @@
       36 - ((value - minimum) / range) * 30,
     ]);
   }
-  const metrics = $derived(
-    panel.type === "metric-strip"
-      ? panel.data.items.map((item) => ({
-          item,
-          metric: metricValue(item.value),
-          points: item.trend ? sparkline(item.trend) : null,
-        }))
-      : [],
-  );
+  const metrics = $derived.by(() => {
+    if (panel.type !== "metric-strip") return [];
+    const items = panel.data.items.map((item) => ({
+      item,
+      entity: normalizeEntity(item?.entity),
+      metric: metricValue(item.value),
+      points: item.trend ? sparkline(item.trend) : null,
+    }));
+    const hasMatch =
+      Boolean(activeEntity) && items.some((m) => m.entity === activeEntity);
+    return items.map((entry) => {
+      const interactive = Boolean(entry.entity && reportFocus);
+      const active =
+        Boolean(entry.entity) &&
+        Boolean(activeEntity) &&
+        entry.entity === activeEntity;
+      const pinned =
+        Boolean(entry.entity) &&
+        Boolean(pinnedEntity) &&
+        entry.entity === pinnedEntity;
+      return {
+        ...entry,
+        interactive,
+        active,
+        pinned,
+        dimmed: hasMatch && !active,
+        color: active ? (reportFocus?.colorFor(entry.entity) ?? "") : "",
+      };
+    });
+  });
+  const comparisons = $derived.by(() => {
+    if (panel.type !== "comparison") return [];
+    const items = panel.data.items.map((item) => ({
+      item,
+      entity: normalizeEntity(item?.entity),
+    }));
+    const hasMatch =
+      Boolean(activeEntity) && items.some((c) => c.entity === activeEntity);
+    return items.map((entry) => {
+      const interactive = Boolean(entry.entity && reportFocus);
+      const active =
+        Boolean(entry.entity) &&
+        Boolean(activeEntity) &&
+        entry.entity === activeEntity;
+      const pinned =
+        Boolean(entry.entity) &&
+        Boolean(pinnedEntity) &&
+        entry.entity === pinnedEntity;
+      return {
+        ...entry,
+        interactive,
+        active,
+        pinned,
+        dimmed: hasMatch && !active,
+        color: active ? (reportFocus?.colorFor(entry.entity) ?? "") : "",
+      };
+    });
+  });
   const line = (points) => points.map((point) => point.join(",")).join(" ");
   const area = (points) => `0,39 ${line(points)} 160,39`;
 </script>
@@ -57,39 +114,79 @@
   </div>
 {:else if panel.type === "metric-strip"}
   <div class="metrics">
-    {#each metrics as { item, metric, points }}
+    {#each metrics as entry}
       <!-- A metric tile is sized for a number. A missing one is an em dash
            with the reason on hover, never a paragraph at 40px. -->
-      <div class="metric" data-tone={item.tone ?? "neutral"}>
-        <p class="metric-label">{item.label}</p>
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_static_element_interactions -->
+      <div
+        class={[
+          "metric",
+          {
+            "entity-item": entry.interactive,
+            "entity-active": entry.active,
+            "entity-pinned": entry.pinned,
+            "entity-dimmed": entry.dimmed,
+          },
+        ]}
+        style:--entity-color={entry.color || undefined}
+        data-tone={entry.item.tone ?? "neutral"}
+        data-entity={entry.entity || undefined}
+        role={entry.interactive ? "button" : undefined}
+        tabindex={entry.interactive ? 0 : undefined}
+        aria-pressed={entry.interactive ? entry.pinned : undefined}
+        onpointerenter={(event) => {
+          if (entry.interactive && event.pointerType === "mouse")
+            reportFocus.hoverEntity(entry.entity);
+        }}
+        onpointerleave={(event) => {
+          if (entry.interactive && event.pointerType === "mouse")
+            reportFocus.clearHoverEntity(entry.entity);
+        }}
+        onclick={(event) => {
+          if (entry.interactive && !shouldIgnoreInteractiveClick(event))
+            reportFocus.togglePinEntity(entry.entity);
+        }}
+        onkeydown={(event) => {
+          if (
+            entry.interactive &&
+            (event.key === "Enter" || event.key === " ")
+          ) {
+            event.preventDefault();
+            reportFocus.togglePinEntity(entry.entity);
+          }
+        }}
+      >
+        <p class="metric-label">{entry.item.label}</p>
         <strong
           class="metric-value"
           {@attach fromAction(tooltip, () =>
-            metric.available ? { text: metric.text, ifClipped: true } : "",
+            entry.metric.available
+              ? { text: entry.metric.text, ifClipped: true }
+              : "",
           )}
         >
-          {#if metric.available}{metric.text}{:else}<UnavailableValue
-              reason={metric.reason}
+          {#if entry.metric.available}{entry.metric.text}{:else}<UnavailableValue
+              reason={entry.metric.reason}
             />{/if}
         </strong>
         <p class="metric-detail">
-          <RefText text={item.detail} {...refProps()} />
+          <RefText text={entry.item.detail} {...refProps()} />
         </p>
-        {#if points}
+        {#if entry.points}
           <svg
             viewBox="0 0 160 42"
             role="img"
-            aria-label={`${item.trend_label}: ${item.trend.join(", ")}`}
+            aria-label={`${entry.item.trend_label}: ${entry.item.trend.join(", ")}`}
           >
-            <title>{item.trend_label}</title>
+            <title>{entry.item.trend_label}</title>
             <line x1="0" x2="160" y1="39" y2="39" stroke="var(--line)" />
             <polygon
-              points={area(points)}
+              points={area(entry.points)}
               fill="currentColor"
               fill-opacity="0.1"
             />
             <polyline
-              points={line(points)}
+              points={line(entry.points)}
               fill="none"
               stroke="currentColor"
               stroke-width="2"
@@ -97,30 +194,70 @@
               stroke-linecap="round"
             />
             <circle
-              cx={points.at(-1)[0]}
-              cy={points.at(-1)[1]}
+              cx={entry.points.at(-1)[0]}
+              cy={entry.points.at(-1)[1]}
               r="3"
               fill="currentColor"
             />
           </svg>
-          <p class="trend-label">{item.trend_label}</p>
+          <p class="trend-label">{entry.item.trend_label}</p>
         {/if}
       </div>
     {/each}
   </div>
 {:else if panel.type === "comparison"}
   <div class="comparisons">
-    {#each panel.data.items as item}
-      <article class="comparison" data-verdict={item.verdict}>
+    {#each comparisons as entry}
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+      <article
+        class={[
+          "comparison",
+          {
+            "entity-item": entry.interactive,
+            "entity-active": entry.active,
+            "entity-pinned": entry.pinned,
+            "entity-dimmed": entry.dimmed,
+          },
+        ]}
+        style:--entity-color={entry.color || undefined}
+        data-verdict={entry.item.verdict}
+        data-entity={entry.entity || undefined}
+        role={entry.interactive ? "button" : undefined}
+        tabindex={entry.interactive ? 0 : undefined}
+        aria-pressed={entry.interactive ? entry.pinned : undefined}
+        onpointerenter={(event) => {
+          if (entry.interactive && event.pointerType === "mouse")
+            reportFocus.hoverEntity(entry.entity);
+        }}
+        onpointerleave={(event) => {
+          if (entry.interactive && event.pointerType === "mouse")
+            reportFocus.clearHoverEntity(entry.entity);
+        }}
+        onclick={(event) => {
+          if (entry.interactive && !shouldIgnoreInteractiveClick(event))
+            reportFocus.togglePinEntity(entry.entity);
+        }}
+        onkeydown={(event) => {
+          if (
+            entry.interactive &&
+            (event.key === "Enter" || event.key === " ")
+          ) {
+            event.preventDefault();
+            reportFocus.togglePinEntity(entry.entity);
+          }
+        }}
+      >
         <div class="comparison-heading">
-          <h4>{item.title}</h4>
+          <h4>{entry.item.title}</h4>
           <span
-            >{item.verdict === "neutral" ? "Alternative" : item.verdict}</span
+            >{entry.item.verdict === "neutral"
+              ? "Alternative"
+              : entry.item.verdict}</span
           >
         </div>
-        <p class="comparison-summary">{item.summary}</p>
+        <p class="comparison-summary">{entry.item.summary}</p>
         <dl>
-          {#each item.attributes as attribute}<div>
+          {#each entry.item.attributes as attribute}<div>
               <dt>{attribute.label}</dt>
               <dd>
                 {#if metricValue(attribute.value).available}{attribute.value}{:else}<UnavailableValue
@@ -181,6 +318,43 @@
   }
   .metric {
     min-width: 0;
+  }
+  .entity-item {
+    padding: var(--space-6, 6px) var(--space-8, 8px);
+    margin: calc(var(--space-6, 6px) * -1) calc(var(--space-8, 8px) * -1);
+    border-radius: var(--radius-md, 8px);
+    cursor: pointer;
+    transition:
+      background-color var(--dur-1, 120ms),
+      box-shadow var(--dur-1, 120ms),
+      opacity var(--dur-1, 120ms);
+  }
+  .entity-item:hover {
+    background: var(--bg-hover, rgba(128, 128, 128, 0.08));
+  }
+  .entity-item:focus-visible {
+    outline: 2px solid var(--entity-color, var(--accent));
+    outline-offset: 1px;
+  }
+  .entity-item.entity-active {
+    background: color-mix(
+      in srgb,
+      var(--entity-color, var(--accent)) 12%,
+      transparent
+    );
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, var(--entity-color, var(--accent)) 45%, transparent);
+  }
+  .entity-item.entity-pinned {
+    background: color-mix(
+      in srgb,
+      var(--entity-color, var(--accent)) 16%,
+      transparent
+    );
+    box-shadow: inset 0 0 0 1.5px var(--entity-color, var(--accent));
+  }
+  .entity-item.entity-dimmed {
+    opacity: 0.48;
   }
   .metric-label {
     font-size: 11px;

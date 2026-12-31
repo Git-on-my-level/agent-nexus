@@ -185,6 +185,11 @@ func (v *validator) text(value any, path string, maxLen int, allowEmpty bool) {
 		v.add(path, fmt.Sprintf("must be %s string of at most %d characters", kind, maxLen))
 	}
 }
+func (v *validator) entity(m map[string]any, path string) {
+	if x, ok := m["entity"]; ok {
+		v.text(x, path+".entity", 80, false)
+	}
+}
 func (v *validator) id(value any, path string) bool {
 	s, ok := value.(string)
 	if !ok || !identifierPattern.MatchString(s) {
@@ -567,6 +572,7 @@ func (v *validator) panelData(panel map[string]any, path string, panelSources ma
 			if x, ok := it["tone"]; ok {
 				v.enum(x, p+".tone", metricStripItem.values("tone")...)
 			}
+			v.entity(it, p)
 			if x, ok := it["trend"]; ok {
 				v.arr(x, p+".trend", 50, 2)
 				if vals, ok := x.([]any); ok {
@@ -597,6 +603,7 @@ func (v *validator) panelData(panel map[string]any, path string, panelSources ma
 			v.text(it["title"], p+".title", 200, false)
 			v.text(it["summary"], p+".summary", 2000, false)
 			v.enum(it["verdict"], p+".verdict", comparisonItem.values("verdict")...)
+			v.entity(it, p)
 			for j, a := range v.arr(it["attributes"], p+".attributes", 10, 1) {
 				q := fmt.Sprintf("%s.attributes[%d]", p, j)
 				at, ok := object(a, q, comparisonAttr, v.add)
@@ -634,6 +641,7 @@ func (v *validator) panelData(panel map[string]any, path string, panelSources ma
 				v.tableCell(x, fmt.Sprintf("%s.cells[%d]", p, j))
 			}
 			reference(row["source_ids"], p+".source_ids", panelSources)
+			v.entity(row, p)
 		}
 	case "milestone-timeline":
 		m, ok := object(data, dp, milestoneData, v.add)
