@@ -9,6 +9,7 @@
   "scripts": {
     "build": "vite build",
     "test:unit": "vitest run",
+    "test:e2e": "playwright test",
     "test": "vitest run"
   },
   "dependencies": {
@@ -20,6 +21,7 @@
   "devDependencies": {
     "@fontsource/ibm-plex-mono": "^5.2.7",
     "@fontsource/inter": "^5.2.8",
+    "@playwright/test": "^1.66.1",
     "@sveltejs/vite-plugin-svelte": "^4.0.0",
     "@testing-library/svelte": "^5.3.1",
     "autoprefixer": "^10.4.20",
