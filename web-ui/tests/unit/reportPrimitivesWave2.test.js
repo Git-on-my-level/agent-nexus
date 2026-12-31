@@ -345,6 +345,7 @@ describe("Wave 2 DOM & real ECharts SVG integration", () => {
     HTMLElement.prototype,
     "clientHeight",
   );
+  const originalResizeObserver = globalThis.ResizeObserver;
 
   beforeEach(() => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
@@ -367,6 +368,7 @@ describe("Wave 2 DOM & real ECharts SVG integration", () => {
     });
     globalThis.ResizeObserver = class {
       observe() {}
+      unobserve() {}
       disconnect() {}
     };
   });
@@ -374,6 +376,11 @@ describe("Wave 2 DOM & real ECharts SVG integration", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    if (originalResizeObserver === undefined) {
+      delete globalThis.ResizeObserver;
+    } else {
+      globalThis.ResizeObserver = originalResizeObserver;
+    }
     if (originalOffsetWidth)
       Object.defineProperty(
         HTMLElement.prototype,
