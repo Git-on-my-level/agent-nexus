@@ -160,12 +160,16 @@ func (s *scope) Get(ctx context.Context, w WorkspaceID, id ThreadID) (Thread, er
 	if !s.allows(w) {
 		return Thread{}, Forbidden
 	}
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	tx, err := s.db.reads.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return Thread{}, err
 	}
 	defer tx.Rollback()
-	return load(ctx, tx, w, id, true)
+	t, err := load(ctx, tx, w, id, true)
+	if err == nil {
+		s.applySignal(&t)
+	}
+	return t, err
 }
 func (s *scope) Poll(ctx context.Context, a AgentID, ids []AskID, wait time.Duration) ([]Thread, error) {
 	if !s.agent() {

@@ -34,7 +34,7 @@ func (s *scope) List(ctx context.Context, box Mailbox, after string) (Page, erro
 		}
 	}
 	now := time.Now().UnixNano()
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	tx, err := s.db.reads.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return p, err
 	}
@@ -95,6 +95,7 @@ func (s *scope) List(ctx context.Context, box Mailbox, after string) (Page, erro
 		if err != nil {
 			return p, err
 		}
+		s.applySignal(&t)
 		t.refresh(time.Unix(0, now))
 		p.Threads = append(p.Threads, t)
 	}
