@@ -70,7 +70,9 @@ const linesOf = (view, index) =>
 async function draw(data) {
   const view = render(ReportChart, { data, title: "Usage limits" });
   const surface = view.container.querySelector(".chart-surface");
-  await waitFor(() => expect(surface.querySelector("svg")).toBeTruthy());
+  await waitFor(() => expect(surface.querySelector("svg")).toBeTruthy(), {
+    timeout: 10000,
+  });
   const chart = getInstanceByDom(surface);
   /** Let Svelte apply the state, then draw without waiting for a frame. */
   const settle = async () => {

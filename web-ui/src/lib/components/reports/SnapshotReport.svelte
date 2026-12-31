@@ -192,6 +192,34 @@
 />
 
 <section aria-label="Snapshot report">
+  {#if reportFocus.pinnedEntity}
+    {@const pinnedColor = reportFocus.colorFor(reportFocus.pinnedEntity)}
+    <div class="report-pinned-bar" role="status" aria-live="polite">
+      <span
+        class="report-pinned-chip"
+        style:--entity-color={pinnedColor || undefined}
+      >
+        {#if pinnedColor}
+          <span
+            class="report-pinned-dot"
+            style:background={pinnedColor}
+            aria-hidden="true"
+          ></span>
+        {/if}
+        <span class="report-pinned-label"
+          >Pinned: <strong>{reportFocus.pinnedEntity}</strong></span
+        >
+        <button
+          type="button"
+          class="report-pinned-clear"
+          aria-label={`Clear pinned ${reportFocus.pinnedEntity}`}
+          onclick={() => reportFocus.clearPinEntity()}
+        >
+          × Clear
+        </button>
+      </span>
+    </div>
+  {/if}
   {#if report.title || report.summary || sharedProvenance}
     <header class="report-head">
       {#if report.title}<h2>{report.title}</h2>{/if}
@@ -250,6 +278,72 @@
     display: grid;
     gap: var(--space-4);
     margin-bottom: var(--space-4);
+  }
+  .report-pinned-bar {
+    position: sticky;
+    top: var(--space-8, 8px);
+    z-index: 6;
+    display: flex;
+    justify-content: flex-start;
+    pointer-events: none;
+  }
+  .report-pinned-chip {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-6, 6px);
+    max-width: 100%;
+    padding: 4px 6px 4px 10px;
+    border: 1px solid
+      color-mix(in srgb, var(--entity-color, var(--accent)) 55%, var(--border-default));
+    border-radius: var(--radius-full, 999px);
+    background: color-mix(
+      in srgb,
+      var(--bg-elevated) 92%,
+      var(--entity-color, var(--accent)) 8%
+    );
+    box-shadow: var(--shadow-xs, 0 2px 8px rgb(0 0 0 / 0.18));
+    font-size: var(--text-xs);
+    color: var(--text-primary);
+  }
+  .report-pinned-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+  .report-pinned-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-secondary);
+  }
+  .report-pinned-label strong {
+    font-weight: var(--weight-semibold);
+    color: var(--text-primary);
+  }
+  .report-pinned-clear {
+    flex: none;
+    padding: 2px 8px;
+    border: 0;
+    border-radius: var(--radius-full, 999px);
+    background: var(--bg-sunken);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+    transition:
+      background-color var(--dur-1, 120ms),
+      color var(--dur-1, 120ms);
+  }
+  .report-pinned-clear:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+  .report-pinned-clear:focus-visible {
+    outline: 2px solid var(--entity-color, var(--accent));
+    outline-offset: 1px;
   }
   h2 {
     font-size: var(--text-xl);

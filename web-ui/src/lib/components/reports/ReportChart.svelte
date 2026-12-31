@@ -14,6 +14,10 @@
     highlightsByName,
     seriesEmphasisPatch,
   } from "$lib/reportChartEmphasis.js";
+  import {
+    applyAxisFormatters,
+    seriesValueFormatsByName,
+  } from "$lib/reportFormat.js";
   import { useReportFocus } from "$lib/reportFocus.svelte.js";
   import {
     NARROW_CHART_WIDTH,
@@ -32,6 +36,7 @@
   let chart = $state(null);
   let narrow = $state(false);
   const option = $derived(buildReportChartOption(data, appearance, { narrow }));
+  const valueFormats = $derived(seriesValueFormatsByName(data));
   const table = $derived(reportChartRows(data));
 
   /**
@@ -112,6 +117,7 @@
       points,
       hoveredSeriesIndex,
       previous: previousPointValues(option?.series, points),
+      formats: valueFormats,
     });
     return buildTooltipElement(model, appearance);
   }
@@ -304,12 +310,13 @@
     };
     try {
       instance = renderer.createReportChart(element);
-      // The formatter is attached here rather than in `buildReportChartOption`
+      // Formatters are attached here rather than in `buildReportChartOption`
       // so that function stays pure and serializable for its tests.
+      const formattedOption = applyAxisFormatters(option, data);
       instance.setOption(
         {
-          ...option,
-          tooltip: { ...option.tooltip, formatter: tooltipFormatter },
+          ...formattedOption,
+          tooltip: { ...formattedOption.tooltip, formatter: tooltipFormatter },
         },
         { notMerge: true },
       );
