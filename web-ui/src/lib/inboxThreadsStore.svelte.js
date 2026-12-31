@@ -258,10 +258,9 @@ export class InboxThreadsStore {
       )
         continue;
       const to = this.optimisticPatch(r.key)?.mailbox;
+      const keep = to === "waiting" || this.pending[r.key]?.some((p) => p.action === "reply" && p.state !== "failed");
       if (!to || to === r.mailbox) rows.push(r);
-      // The open thread stays in place, marked as moved; others leave now.
-      else if (r.key === this.selectedKey)
-        rows.push(includeGhost ? { ...r, ghostOf: to } : r);
+      else if (r.key === this.selectedKey && keep) rows.push(includeGhost ? { ...r, ghostOf: to } : r);
     }
     const ghost = this.ghost?.row;
     if (includeGhost && ghost && !rows.some((r) => r.key === ghost.key))

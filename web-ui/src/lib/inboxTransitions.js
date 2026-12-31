@@ -1,7 +1,7 @@
 // One lane per reader and thread. A lost response retains the journal record
 // and blocks later intents until the original request has a definite outcome.
 import { movedCopy } from "./inboxDestination.js";
-import { rowKey, splitRowKey } from "./inboxThreadModel.js";
+import { nextRowKey, rowKey, splitRowKey } from "./inboxThreadModel.js";
 import { newRequestKey, sendWithRetry } from "./inboxThreadSend.js";
 import { autoRetryMaxAgeMs } from "./replayPolicy.js";
 
@@ -55,20 +55,29 @@ export function createInboxTransitions(store) {
       to === feedback.patch.mailbox
         ? feedback.done
         : movedCopy(to, detail.thread);
-    if (here && to !== store.mailbox) store.holdGhost(key, to);
+    const nextKey =
+      here && to !== store.mailbox
+        ? nextRowKey(store.liveRows, key, store.mailbox)
+        : "";
     store.patchCounts(key, from, to);
     store.applyMutation(key, detail);
-    if (
-      here &&
-      to !== store.mailbox &&
-      store.mailbox === "inbox" &&
-      !store.liveRows.length &&
-      !store.hasFilters
-    ) {
-      store.select("");
+    if (to !== store.mailbox) {
+      store.rows = store.rows.filter((r) => r.key !== key);
+      if (store.ghost?.row?.key === key) store.ghost = null;
+    }
+    if (here && to !== store.mailbox) {
       store.ghost = null;
       store.banner = null;
-      store.zeroNote = { text: done, undo: Boolean(inverse), inverse };
+      if (nextKey) {
+        void store.select(nextKey);
+        store.showToast(done, { undo: inverse });
+      } else if (store.mailbox === "inbox" && !store.hasFilters) {
+        store.select("");
+        store.zeroNote = { text: done, undo: Boolean(inverse), inverse };
+      } else {
+        store.select("");
+        store.showToast(done, { undo: inverse });
+      }
     } else if (here)
       store.banner = {
         key,

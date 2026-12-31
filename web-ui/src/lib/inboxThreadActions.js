@@ -15,6 +15,7 @@
 import {
   agentName,
   mentionedAgentIds,
+  nextRowKey,
   rowKey,
   splitRowKey,
 } from "./inboxThreadModel.js";
@@ -191,11 +192,21 @@ export function createInboxActions(store) {
         ? rowKey(splitRowKey(job.key).workspaceKey, detail.thread.thread_id)
         : job.key;
       const moved = detail?.thread?.mailbox ?? fromMailbox;
-      if (detail && key === store.selectedKey && moved !== store.mailbox)
+      const here = key === store.selectedKey;
+      const leftToDone = Boolean(detail) && moved === "done" && moved !== store.mailbox;
+      const nextKey =
+        here && leftToDone
+          ? nextRowKey(store.liveRows, key, store.mailbox)
+          : "";
+      if (detail && here && moved !== store.mailbox && !leftToDone)
         store.holdGhost(key, moved);
       if (detail) {
         store.patchCounts(key, fromMailbox, moved);
         store.applyMutation(key, detail);
+        if (leftToDone) {
+          store.rows = store.rows.filter((r) => r.key !== key);
+          if (store.ghost?.row?.key === key) store.ghost = null;
+        }
       }
       const copy = job.copy
         ? {
@@ -217,14 +228,33 @@ export function createInboxActions(store) {
               store.agentsFor?.(splitRowKey(key).workspaceKey),
             ),
           });
-      store.banner = bannerFor("sent", {
-        key,
-        proposalId: job.proposalId,
-        text: copy.text,
-        tone: copy.tone,
-        resolve: !job.copy && moved !== "done",
-        next: fromMailbox === "inbox",
-      });
+      if (leftToDone) {
+        store.ghost = null;
+        if (here) {
+          store.banner = null;
+          if (nextKey) {
+            void store.select(nextKey);
+            store.showToast(copy.text);
+          } else if (store.mailbox === "inbox" && !store.hasFilters) {
+            store.select("");
+            store.zeroNote = { text: copy.text, undo: false };
+          } else {
+            store.select("");
+            store.showToast(copy.text);
+          }
+        } else {
+          store.showToast(copy.text);
+        }
+      } else {
+        store.banner = bannerFor("sent", {
+          key,
+          proposalId: job.proposalId,
+          text: copy.text,
+          tone: copy.tone,
+          resolve: !job.copy && moved !== "done",
+          next: fromMailbox === "inbox",
+        });
+      }
 
       return detail;
     } catch (error) {
