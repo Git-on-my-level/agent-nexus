@@ -62,6 +62,7 @@ function markLinePatch(entry, { active, hasActive, color, isTimeAxis, cutoffs })
       z: baseZ,
       data: ml.data.map((line) => {
         const structural =
+          Boolean(line._structural) ||
           line.yAxis !== undefined ||
           (typeof line.xAxis === "number" && Boolean(cutoffs?.has(line.xAxis)));
         return {
@@ -86,6 +87,7 @@ function markLinePatch(entry, { active, hasActive, color, isTimeAxis, cutoffs })
   let hasActiveEvent = false;
   const data = ml.data.map((line) => {
     const structural =
+      Boolean(line._structural) ||
       line.yAxis !== undefined ||
       (typeof line.xAxis === "number" && Boolean(cutoffs?.has(line.xAxis)));
     if (structural) {

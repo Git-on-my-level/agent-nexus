@@ -14,6 +14,7 @@
  * reports, so they are never assembled into markup.
  */
 
+import { formatAxisValue } from "./reportFormat.js";
 import {
   assignSeriesColors,
   neutralSeriesColor,
@@ -62,7 +63,7 @@ export function formatChartValue(value) {
 }
 
 /** Signed change with its direction, for the previous-period line. */
-export function formatChartDelta(current, previous) {
+export function formatChartDelta(current, previous, format = "") {
   if (!isNumber(current) || !isNumber(previous)) return null;
   const change = current - previous;
   if (change === 0) return { direction: "flat", text: "No change" };
@@ -72,9 +73,12 @@ export function formatChartDelta(current, previous) {
     share === null
       ? ""
       : ` (${sign}${share >= 10 ? Math.round(share) : share.toFixed(1)}%)`;
+  const formattedAbs =
+    (format ? formatAxisValue(Math.abs(change), format) : null) ??
+    formatChartValue(Math.abs(change));
   return {
     direction: change > 0 ? "up" : "down",
-    text: `${sign}${formatChartValue(Math.abs(change))}${percent} vs previous`,
+    text: `${sign}${formattedAbs}${percent} vs previous`,
   };
 }
 
@@ -164,12 +168,14 @@ export function reportLegendModel(data, background) {
  * @param {Array<object>} input.points ECharts tooltip params (axis trigger gives an array)
  * @param {number|null} [input.hoveredSeriesIndex] series under the cursor, when known
  * @param {Record<number, number>} [input.previous] previous-point value per series index
+ * @param {Map<string | number, string> | Record<string, string>} [input.formats] semantic value format by series name or index
  * @param {number} [input.limit]
  */
 export function reportTooltipModel({
   points = [],
   hoveredSeriesIndex = null,
   previous = {},
+  formats = null,
   limit = TOOLTIP_SERIES_LIMIT,
 } = {}) {
   const rawRows = (Array.isArray(points) ? points : [])
@@ -236,18 +242,33 @@ export function reportTooltipModel({
 
   const rest = rows.filter((row) => row !== lead);
   const shown = rest.slice(0, Math.max(0, limit));
+  const formatFor = (row) => {
+    if (!formats) return "";
+    if (formats instanceof Map) {
+      return formats.get(row.name) ?? formats.get(row.seriesIndex) ?? "";
+    }
+    return formats[row.name] ?? formats[row.seriesIndex] ?? "";
+  };
+  const fmtValue = (value, fmt) =>
+    (isNumber(value) && fmt ? formatAxisValue(value, fmt) : null) ??
+    formatChartValue(value);
+  const leadFormat = formatFor(lead);
 
   return {
     axisLabel,
     lead: {
       ...lead,
-      valueText: formatChartValue(lead.value),
+      valueText: fmtValue(lead.value, leadFormat),
       share: shareOf(lead.value),
-      delta: formatChartDelta(lead.value, previous?.[lead.seriesIndex]),
+      delta: formatChartDelta(
+        lead.value,
+        previous?.[lead.seriesIndex],
+        leadFormat,
+      ),
     },
     rest: shown.map((row) => ({
       ...row,
-      valueText: formatChartValue(row.value),
+      valueText: fmtValue(row.value, formatFor(row)),
       share: shareOf(row.value),
     })),
     more: rest.length - shown.length,

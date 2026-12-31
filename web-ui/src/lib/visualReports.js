@@ -451,7 +451,7 @@ function validateReport(report) {
                 item,
                 itemPath,
                 ["label", "value", "detail"],
-                ["trend", "trend_label", "tone", "entity"],
+                ["trend", "trend_label", "tone", "entity", "delta", "delta_tone"],
               )
             )
               return;
@@ -465,6 +465,16 @@ function validateReport(report) {
             );
             if (item.entity !== undefined)
               string(item.entity, `${itemPath}.entity`, 80);
+            if (item.delta !== undefined) {
+              string(item.delta, `${itemPath}.delta`, 32);
+              if (item.delta_tone !== undefined)
+                enumeration(item.delta_tone, `${itemPath}.delta_tone`, [
+                  "neutral",
+                  "positive",
+                  "negative",
+                ]);
+            } else if (item.delta_tone !== undefined)
+              add(itemPath, "delta_tone requires delta");
             if (item.tone !== undefined)
               enumeration(item.tone, `${itemPath}.tone`, [
                 "neutral",
@@ -578,12 +588,15 @@ function validateReport(report) {
               if (!isRecord(cell)) {
                 add(
                   cellPath,
-                  "must be a string, a {meter, label?, tone?} object, or a {pill, tone?} object",
+                  "must be a string, a {meter, label?, tone?} object, a {pill, tone?} object, or a {spark, label?, tone?} object",
                 );
                 return;
               }
               const hasMeter = Object.hasOwn(cell, "meter");
               const hasPill = Object.hasOwn(cell, "pill");
+              const hasSpark = Object.hasOwn(cell, "spark");
+              const cellKinds =
+                Number(hasMeter) + Number(hasPill) + Number(hasSpark);
               const cellTones = [
                 "neutral",
                 "info",
@@ -591,7 +604,12 @@ function validateReport(report) {
                 "warning",
                 "danger",
               ];
-              if (hasMeter && !hasPill) {
+              if (cellKinds !== 1) {
+                add(
+                  cellPath,
+                  "must be a string, a {meter, label?, tone?} object, a {pill, tone?} object, or a {spark, label?, tone?} object",
+                );
+              } else if (hasMeter) {
                 if (!record(cell, cellPath, ["meter"], ["label", "tone"]))
                   return;
                 if (
@@ -608,16 +626,31 @@ function validateReport(report) {
                   string(cell.label, `${cellPath}.label`, 80, true);
                 if (cell.tone !== undefined)
                   enumeration(cell.tone, `${cellPath}.tone`, cellTones);
-              } else if (hasPill && !hasMeter) {
+              } else if (hasPill) {
                 if (!record(cell, cellPath, ["pill"], ["tone"])) return;
                 string(cell.pill, `${cellPath}.pill`, 80, false);
                 if (cell.tone !== undefined)
                   enumeration(cell.tone, `${cellPath}.tone`, cellTones);
-              } else {
-                add(
-                  cellPath,
-                  "must be a string, a {meter, label?, tone?} object, or a {pill, tone?} object",
-                );
+              } else if (hasSpark) {
+                if (!record(cell, cellPath, ["spark"], ["label", "tone"]))
+                  return;
+                const vals = array(cell.spark, `${cellPath}.spark`, 30, 2);
+                if (
+                  vals.some(
+                    (value) =>
+                      typeof value !== "number" ||
+                      !Number.isFinite(value) ||
+                      Math.abs(value) > 1e12,
+                  )
+                )
+                  add(
+                    `${cellPath}.spark`,
+                    "must contain finite numbers within ±1e12",
+                  );
+                if (cell.label !== undefined)
+                  string(cell.label, `${cellPath}.label`, 40, true);
+                if (cell.tone !== undefined)
+                  enumeration(cell.tone, `${cellPath}.tone`, cellTones);
               }
             });
             references(row.source_ids, `${rowPath}.source_ids`, panelSources);

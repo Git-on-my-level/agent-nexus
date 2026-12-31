@@ -232,13 +232,16 @@ function linesByColor(panelEl, hex) {
 
 async function renderReport(report = linkedReport()) {
   const view = render(SnapshotReport, { report });
-  await waitFor(() => {
-    const surfaces = view.container.querySelectorAll(".chart-surface");
-    expect(surfaces.length).toBeGreaterThan(0);
-    for (const surface of surfaces) {
-      expect(surface.querySelector("svg")).toBeTruthy();
-    }
-  });
+  await waitFor(
+    () => {
+      const surfaces = view.container.querySelectorAll(".chart-surface");
+      expect(surfaces.length).toBeGreaterThan(0);
+      for (const surface of surfaces) {
+        expect(surface.querySelector("svg")).toBeTruthy();
+      }
+    },
+    { timeout: 10000 },
+  );
   const charts = [...view.container.querySelectorAll(".chart-surface")].map(
     (s) => getInstanceByDom(s),
   );

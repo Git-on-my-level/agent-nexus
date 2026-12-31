@@ -157,18 +157,27 @@
         }}
       >
         <p class="metric-label">{entry.item.label}</p>
-        <strong
-          class="metric-value"
-          {@attach fromAction(tooltip, () =>
-            entry.metric.available
-              ? { text: entry.metric.text, ifClipped: true }
-              : "",
-          )}
-        >
-          {#if entry.metric.available}{entry.metric.text}{:else}<UnavailableValue
-              reason={entry.metric.reason}
-            />{/if}
-        </strong>
+        <div class="metric-value-row">
+          <strong
+            class="metric-value"
+            {@attach fromAction(tooltip, () =>
+              entry.metric.available
+                ? { text: entry.metric.text, ifClipped: true }
+                : "",
+            )}
+          >
+            {#if entry.metric.available}{entry.metric.text}{:else}<UnavailableValue
+                reason={entry.metric.reason}
+              />{/if}
+          </strong>
+          {#if entry.item.delta}
+            <span
+              class="metric-delta"
+              data-tone={entry.item.delta_tone ?? "neutral"}
+              >{entry.item.delta}</span
+            >
+          {/if}
+        </div>
         <p class="metric-detail">
           <RefText text={entry.item.detail} {...refProps()} />
         </p>
@@ -361,17 +370,43 @@
     line-height: 1.3;
     color: var(--fg-muted);
   }
+  .metric-value-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 6px;
+    margin: 2px 0 3px;
+    min-width: 0;
+  }
   .metric-value {
     display: block;
     font-size: clamp(18px, 1.8vw, 24px);
     letter-spacing: -0.025em;
     line-height: 1.2;
-    margin: 2px 0 3px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .metric-delta {
+    --delta-color: var(--fg-muted);
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: var(--radius-full, 999px);
+    background: color-mix(in srgb, var(--delta-color) 14%, transparent);
+    color: var(--delta-color);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 16px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .metric-delta[data-tone="positive"] {
+    --delta-color: var(--status-ok, var(--ok-text));
+  }
+  .metric-delta[data-tone="negative"] {
+    --delta-color: var(--status-warn, var(--warn-text));
   }
   .metric-detail {
     font-size: 11px;

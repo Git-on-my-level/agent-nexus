@@ -433,7 +433,14 @@ export function validateReportChart(data, path = "data") {
   );
   const option = data.option;
   const op = `${path}.option`;
-  if (!object(option, op, ["series"], ["xAxis", "yAxis", "legend"]))
+  if (
+    !object(
+      option,
+      op,
+      ["series"],
+      ["xAxis", "yAxis", "legend", "referenceLines"],
+    )
+  )
     return errors;
   if (
     option.legend !== undefined &&
@@ -458,6 +465,7 @@ export function validateReportChart(data, path = "data") {
               "min",
               "max",
               "scale",
+              "format",
             ],
           )
         )
@@ -499,6 +507,18 @@ export function validateReportChart(data, path = "data") {
           if (number(axis.min) && number(axis.max) && axis.min >= axis.max)
             add(at, "min must be smaller than max");
         }
+        optional(axis, at, "format", (v, p) => {
+          if (axis.type !== "value")
+            add(p, "format is supported on value axes only");
+          else
+            enumeration(v, p, [
+              "usd",
+              "compact",
+              "percent",
+              "bytes",
+              "duration",
+            ]);
+        });
         if (
           axis.axisLabel !== undefined &&
           object(
@@ -513,6 +533,11 @@ export function validateReportChart(data, path = "data") {
             numeric(v, p, -90, 90),
           );
           optional(axis.axisLabel, `${at}.axisLabel`, "formatter", (v, p) => {
+            if (axis.format !== undefined)
+              add(
+                `${at}.format`,
+                "format cannot be combined with axisLabel.formatter",
+              );
             if (axis.type !== "value")
               add(p, "label formats are supported on value axes only");
             else if (typeof v !== "string" || !AXIS_FORMAT.test(v))
@@ -882,6 +907,54 @@ export function validateReportChart(data, path = "data") {
       `${op}.series`,
       "pie series cannot share a plot with other series types",
     );
+  if (option.referenceLines !== undefined) {
+    const refPath = `${op}.referenceLines`;
+    const hasCartesian = series.some((s) =>
+      ["line", "bar", "scatter"].includes(s?.type),
+    );
+    if (!hasCartesian) {
+      add(refPath, "referenceLines require a cartesian chart");
+    } else {
+      array(option.referenceLines, refPath, 6, 1).forEach((line, i) => {
+        const p = `${refPath}[${i}]`;
+        if (
+          !object(
+            line,
+            p,
+            ["name"],
+            ["xAxis", "yAxis", "xAxisIndex", "yAxisIndex"],
+          )
+        )
+          return;
+        text(line.name, `${p}.name`);
+        const dims = ["xAxis", "yAxis"].filter((d) => line[d] !== undefined);
+        if (dims.length !== 1) {
+          add(p, "reference lines require exactly one of xAxis or yAxis");
+          return;
+        }
+        const dim = dims[0];
+        let idx = 0;
+        if (line[`${dim}Index`] !== undefined) {
+          const rawIdx = line[`${dim}Index`];
+          if (!Number.isInteger(rawIdx) || rawIdx < 0 || rawIdx > 1) {
+            add(`${p}.${dim}Index`, "must be 0 or 1");
+            return;
+          }
+          idx = rawIdx;
+        }
+        const axis = axes(option[dim])[idx];
+        if (!axis) {
+          add(p, "reference lines require a matching axis");
+          return;
+        }
+        if (axis.type === "value") numeric(line[dim], p);
+        else if (axis.type === "time") {
+          if (!epochMilliseconds(line[dim]))
+            add(p, "time coordinates must be valid epoch milliseconds");
+        } else add(p, "reference lines require a value or time axis");
+      });
+    }
+  }
   return errors;
 }
 
@@ -1088,6 +1161,11 @@ export function buildReportChartOption(
         }
         if (s.markLine?.data) {
           for (const line of s.markLine.data) trackX(idx, line.xAxis);
+        }
+      }
+      for (const line of input.referenceLines ?? []) {
+        if (line.xAxis !== undefined) {
+          trackX(line.xAxisIndex ?? 0, line.xAxis);
         }
       }
       const markedFutureAxes = new Set();
@@ -1428,6 +1506,51 @@ export function buildReportChartOption(
       }
       return [base];
       });
+      if (input.referenceLines?.length) {
+        const makeMarkLine = (lines) => ({
+          silent: true,
+          symbol: ["none", "none"],
+          lineStyle: {
+            color: theme.muted,
+            type: "dashed",
+            width: 1,
+            opacity: 0.7,
+          },
+          label: {
+            color: theme.muted,
+            fontSize: 10,
+            formatter: "{b}",
+            position: "insideEndTop",
+            backgroundColor: theme.panel,
+            padding: [2, 4],
+            borderRadius: 3,
+          },
+          data: lines,
+        });
+        for (const ref of input.referenceLines) {
+          const target =
+            built.find(
+              (entry) =>
+                ["line", "bar", "scatter"].includes(entry.type) &&
+                (ref.xAxis !== undefined
+                  ? (entry.xAxisIndex ?? 0) === (ref.xAxisIndex ?? 0)
+                  : (entry.yAxisIndex ?? 0) === (ref.yAxisIndex ?? 0)),
+            ) ??
+            built.find((entry) =>
+              ["line", "bar", "scatter"].includes(entry.type),
+            );
+          if (!target) continue;
+          const datum = {
+            ...pick(ref, ["name", "xAxis", "yAxis"]),
+            _structural: true,
+          };
+          if (target.markLine) {
+            target.markLine.data.push(datum);
+          } else {
+            target.markLine = makeMarkLine([datum]);
+          }
+        }
+      }
       // Suppress colliding vertical xAxis markLine labels in the default
       // overview (within 3% of the axis span), giving structural cutoffs
       // (e.g. "Now") first priority so they stay visible. Selecting a series
@@ -1440,7 +1563,8 @@ export function buildReportChartOption(
         const cutoffs = cutoffsByAxis.get(axisIdx);
         for (const line of entry.markLine.data) {
           if (typeof line.xAxis !== "number") continue;
-          const structural = Boolean(cutoffs?.has(line.xAxis));
+          const structural =
+            Boolean(line._structural) || Boolean(cutoffs?.has(line.xAxis));
           if (!structural) line.lineStyle = { opacity: 0.55 };
           verticalLines.push({ axisIdx, line, structural });
         }
@@ -1587,5 +1711,13 @@ export function reportChartRows(data) {
         "",
       ]);
   }
+  for (const line of data.option.referenceLines ?? [])
+    rows.push([
+      "Chart",
+      `Reference: ${line.name}`,
+      line.xAxis === undefined ? "" : display(line.xAxis),
+      line.yAxis === undefined ? "" : display(line.yAxis),
+      "",
+    ]);
   return { columns, rows };
 }

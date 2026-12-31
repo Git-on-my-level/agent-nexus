@@ -60,14 +60,15 @@ var (
 	calloutData     = Shape{Required: []string{"tone", "text"}, Optional: []string{"label"}, Enums: map[string][]string{"tone": {"info", "success", "warning", "critical"}}}
 	metricData      = Shape{Required: []string{"value"}, Optional: []string{"unit"}, Notes: map[string]string{"value": "number within ±1e12, or text"}}
 	metricStripData = Shape{Required: []string{"items"}, Notes: map[string]string{"items": "1–6 items"}}
-	metricStripItem = Shape{Required: []string{"label", "value", "detail"}, Optional: []string{"trend", "trend_label", "tone", "entity"}, Enums: map[string][]string{"tone": {"neutral", "positive", "negative"}}, Notes: map[string]string{"value": "text", "detail": "text, may be empty", "trend": "2–50 numbers", "trend_label": "required with trend", "entity": "optional cross-panel focus key, at most 80 characters"}}
+	metricStripItem = Shape{Required: []string{"label", "value", "detail"}, Optional: []string{"trend", "trend_label", "tone", "entity", "delta", "delta_tone"}, Enums: map[string][]string{"tone": {"neutral", "positive", "negative"}, "delta_tone": {"neutral", "positive", "negative"}}, Notes: map[string]string{"value": "text", "detail": "text, may be empty", "trend": "2–50 numbers", "trend_label": "required with trend", "entity": "optional cross-panel focus key, at most 80 characters", "delta": "optional short delta pill, at most 32 characters", "delta_tone": "optional semantic tone for delta; requires delta"}}
 	comparisonData  = Shape{Required: []string{"items"}, Notes: map[string]string{"items": "2–4 items"}}
 	comparisonItem  = Shape{Required: []string{"title", "summary", "verdict", "attributes"}, Optional: []string{"entity"}, Enums: map[string][]string{"verdict": {"recommended", "neutral", "caution"}}, Notes: map[string]string{"attributes": "1–10 items", "entity": "optional cross-panel focus key, at most 80 characters"}}
 	comparisonAttr  = Shape{Required: []string{"label", "value"}}
 	tableData       = Shape{Required: []string{"columns", "rows"}, Notes: map[string]string{"columns": "1–12 strings", "rows": "0–200 rows"}}
-	tableRow        = Shape{Required: []string{"cells", "source_ids"}, Optional: []string{"entity"}, Notes: map[string]string{"cells": "one string, {meter, label?, tone?} or {pill, tone?} per column", "source_ids": "a subset of the panel's source_ids", "entity": "optional cross-panel focus key, at most 80 characters"}}
+	tableRow        = Shape{Required: []string{"cells", "source_ids"}, Optional: []string{"entity"}, Notes: map[string]string{"cells": "one string, {meter, label?, tone?}, {pill, tone?}, or {spark, label?, tone?} per column", "source_ids": "a subset of the panel's source_ids", "entity": "optional cross-panel focus key, at most 80 characters"}}
 	tableCellMeter  = Shape{Required: []string{"meter"}, Optional: []string{"label", "tone"}, Enums: map[string][]string{"tone": {"neutral", "info", "positive", "warning", "danger"}}, Notes: map[string]string{"meter": "finite number in 0..1", "label": "optional text, at most 80 characters"}}
 	tableCellPill   = Shape{Required: []string{"pill"}, Optional: []string{"tone"}, Enums: map[string][]string{"tone": {"neutral", "info", "positive", "warning", "danger"}}, Notes: map[string]string{"pill": "nonempty text, at most 80 characters"}}
+	tableCellSpark  = Shape{Required: []string{"spark"}, Optional: []string{"label", "tone"}, Enums: map[string][]string{"tone": {"neutral", "info", "positive", "warning", "danger"}}, Notes: map[string]string{"spark": "2–30 finite numbers within ±1e12", "label": "optional text, at most 40 characters"}}
 	milestoneData   = Shape{Required: []string{"items"}, Notes: map[string]string{"items": "0–100 items"}}
 	milestoneItem   = Shape{Required: []string{"label", "date", "status", "detail", "source_ids"}, Enums: map[string][]string{"status": {"complete", "pending", "unknown"}}, Notes: map[string]string{"date": "timestamp or null", "source_ids": "a subset of the panel's source_ids"}}
 	dependencyData  = Shape{Required: []string{"nodes", "edges"}, Notes: map[string]string{"nodes": "0–40 nodes", "edges": "0–80 edges"}}
@@ -82,12 +83,12 @@ var (
 var (
 	chartTypes      = []string{"line", "bar", "scatter", "pie", "heatmap", "graph", "sankey", "treemap"}
 	chartData       = Shape{Required: []string{"option"}, Optional: []string{"caption", "palette"}, Enums: map[string][]string{"palette": {"ocean", "forest", "sunset", "categorical"}}}
-	chartOption     = Shape{Required: []string{"series"}, Optional: []string{"xAxis", "yAxis", "legend"}, Notes: map[string]string{"series": "1–12 series", "xAxis": "an axis or an array of up to 2", "yAxis": "an axis or an array of up to 2"}}
+	chartOption     = Shape{Required: []string{"series"}, Optional: []string{"xAxis", "yAxis", "legend", "referenceLines"}, Notes: map[string]string{"series": "1–12 series", "xAxis": "an axis or an array of up to 2", "yAxis": "an axis or an array of up to 2", "referenceLines": "1–6 chart-level structural reference lines (cartesian charts only)"}}
 	chartLegend     = Shape{Optional: []string{"show"}}
-	chartAxisFields = []string{"name", "data", "position", "inverse", "axisLabel", "min", "max", "scale"}
-	chartAxisNotes  = map[string]string{"data": "category axes only: 1–200 unique labels", "min": "value and time axes only", "max": "value and time axes only", "scale": "value and time axes only"}
-	chartXAxis      = Shape{Required: []string{"type"}, Optional: chartAxisFields, Enums: map[string][]string{"type": {"category", "value", "time"}, "position": {"top", "bottom"}}, Notes: chartAxisNotes}
-	chartYAxis      = Shape{Required: []string{"type"}, Optional: chartAxisFields, Enums: map[string][]string{"type": {"category", "value", "time"}, "position": {"left", "right"}}, Notes: chartAxisNotes}
+	chartAxisFields = []string{"name", "data", "position", "inverse", "axisLabel", "min", "max", "scale", "format"}
+	chartAxisNotes  = map[string]string{"data": "category axes only: 1–200 unique labels", "min": "value and time axes only", "max": "value and time axes only", "scale": "value and time axes only", "format": "value axes only: semantic formatting for ticks and tooltips; mutually exclusive with axisLabel.formatter"}
+	chartXAxis      = Shape{Required: []string{"type"}, Optional: chartAxisFields, Enums: map[string][]string{"type": {"category", "value", "time"}, "position": {"top", "bottom"}, "format": {"usd", "compact", "percent", "bytes", "duration"}}, Notes: chartAxisNotes}
+	chartYAxis      = Shape{Required: []string{"type"}, Optional: chartAxisFields, Enums: map[string][]string{"type": {"category", "value", "time"}, "position": {"left", "right"}, "format": {"usd", "compact", "percent", "bytes", "duration"}}, Notes: chartAxisNotes}
 	chartAxisLabel  = Shape{Optional: []string{"show", "rotate", "formatter"}, Notes: map[string]string{"rotate": "-90 to 90", "formatter": "value axes only: literal text around one {value}"}}
 	chartAreaStyle  = Shape{}
 	// chartSeriesFields are the fields each series type accepts beyond type,
@@ -113,6 +114,7 @@ var (
 	}
 	chartMarkLine      = Shape{Required: []string{"data"}, Notes: map[string]string{"data": "1–6 lines"}}
 	chartMarkLineDatum = Shape{Required: []string{"name"}, Optional: []string{"xAxis", "yAxis"}, Notes: map[string]string{"xAxis": "exactly one of xAxis or yAxis, on a value or time axis"}}
+	chartReferenceLine = Shape{Required: []string{"name"}, Optional: []string{"xAxis", "yAxis", "xAxisIndex", "yAxisIndex"}, Notes: map[string]string{"xAxis": "exactly one of xAxis or yAxis, on a value or time axis", "xAxisIndex": "optional axis index 0 or 1", "yAxisIndex": "optional axis index 0 or 1"}}
 	chartPiePoint      = Shape{Required: []string{"name", "value"}, Optional: []string{"entity"}, Notes: map[string]string{"entity": "optional cross-panel focus key, at most 80 characters"}}
 	chartGraphNode     = Shape{Required: []string{"id", "name"}, Optional: []string{"value", "x", "y", "symbolSize", "category"}, Notes: map[string]string{"category": "index into the series categories"}}
 	chartSankeyNode    = Shape{Required: []string{"name"}}
@@ -281,7 +283,7 @@ func panelDataShapes(typ string) map[string]Shape {
 	case "comparison":
 		return map[string]Shape{"data": comparisonData, "data.items[]": comparisonItem, "data.items[].attributes[]": comparisonAttr}
 	case "evidence-table", "table":
-		return map[string]Shape{"data": tableData, "data.rows[]": tableRow, "data.rows[].cells[meter]": tableCellMeter, "data.rows[].cells[pill]": tableCellPill}
+		return map[string]Shape{"data": tableData, "data.rows[]": tableRow, "data.rows[].cells[meter]": tableCellMeter, "data.rows[].cells[pill]": tableCellPill, "data.rows[].cells[spark]": tableCellSpark}
 	case "milestone-timeline":
 		return map[string]Shape{"data": milestoneData, "data.items[]": milestoneItem}
 	case "dependency-diagram":
@@ -294,6 +296,7 @@ func panelDataShapes(typ string) map[string]Shape {
 		shapes := map[string]Shape{
 			"data": chartData, "data.option": chartOption, "data.option.legend": chartLegend,
 			"data.option.xAxis[]": chartXAxis, "data.option.yAxis[]": chartYAxis, "data.option.*Axis[].axisLabel": chartAxisLabel,
+			"data.option.referenceLines[]": chartReferenceLine,
 		}
 		for _, typ := range chartTypes {
 			series := fmt.Sprintf("data.option.series[type=%s]", typ)

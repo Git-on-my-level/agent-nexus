@@ -125,6 +125,13 @@ func (v *validator) chart(raw any, path string) {
 					}
 				}
 			}
+			if x, ok := a["format"]; ok {
+				if typ != "value" {
+					v.add(p+".format", "format is supported on value axes only")
+				} else {
+					v.enum(x, p+".format", shape.values("format")...)
+				}
+			}
 			if rawLabel, ok := a["axisLabel"]; ok {
 				lp := p + ".axisLabel"
 				label, good := object(rawLabel, lp, chartAxisLabel, v.add)
@@ -141,6 +148,9 @@ func (v *validator) chart(raw any, path string) {
 						}
 					}
 					if x, ok := label["formatter"]; ok {
+						if _, hasFmt := a["format"]; hasFmt {
+							v.add(p+".format", "format cannot be combined with axisLabel.formatter")
+						}
 						if typ != "value" {
 							v.add(lp+".formatter", "label formats are supported on value axes only")
 						} else if s, ok := x.(string); !ok || !axisFormat.MatchString(s) {
@@ -242,6 +252,68 @@ func (v *validator) chart(raw any, path string) {
 			if m["type"] != "pie" {
 				v.add(op+".series", "pie series cannot share a plot with other series types")
 				break
+			}
+		}
+	}
+	if rawRefs, ok := option["referenceLines"]; ok {
+		refPath := op + ".referenceLines"
+		hasCartesian := false
+		for _, s := range series {
+			m, _ := s.(map[string]any)
+			t, _ := m["type"].(string)
+			if contains([]string{"line", "bar", "scatter"}, t) {
+				hasCartesian = true
+				break
+			}
+		}
+		if !hasCartesian {
+			v.add(refPath, "referenceLines require a cartesian chart")
+		} else {
+			for i, raw := range v.arr(rawRefs, refPath, 6, 1) {
+				p := fmt.Sprintf("%s[%d]", refPath, i)
+				line, good := object(raw, p, chartReferenceLine, v.add)
+				if !good {
+					continue
+				}
+				v.text(line["name"], p+".name", 200, false)
+				dims := []string{}
+				for _, d := range []string{"xAxis", "yAxis"} {
+					if _, exists := line[d]; exists {
+						dims = append(dims, d)
+					}
+				}
+				if len(dims) != 1 {
+					v.add(p, "reference lines require exactly one of xAxis or yAxis")
+					continue
+				}
+				dim := dims[0]
+				idx := 0
+				if rawIdx, exists := line[dim+"Index"]; exists {
+					n, ok := numeric(rawIdx)
+					idx = int(n)
+					if !ok || n != float64(idx) || idx < 0 || idx > 1 {
+						v.add(p+"."+dim+"Index", "must be 0 or 1")
+						continue
+					}
+				}
+				var axis map[string]any
+				if idx < len(axes[dim]) {
+					axis, _ = axes[dim][idx].(map[string]any)
+				}
+				if axis == nil {
+					v.add(p, "reference lines require a matching axis")
+					continue
+				}
+				axisType, _ := axis["type"].(string)
+				if axisType == "value" {
+					v.chartNum(line[dim], p, -1e12, 1e12)
+				} else if axisType == "time" {
+					if !chartEpoch(line[dim]) {
+						v.add(p, "time coordinates must be valid epoch milliseconds")
+					}
+				} else {
+					v.add(p, "reference lines require a value or time axis")
+				}
 			}
 		}
 	}
