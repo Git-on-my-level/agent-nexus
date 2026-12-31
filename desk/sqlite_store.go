@@ -31,13 +31,14 @@ func (db storeDB) QueryRowContext(ctx context.Context, q string, args ...any) *s
 }
 
 type SQLiteStore struct {
-	db      storeDB
-	heads   map[WorkspaceID]cachedHead
-	wal     string
-	seed    sync.Mutex
-	active  map[Agent]time.Time
-	mu      sync.RWMutex
-	changed chan struct{}
+	db        storeDB
+	heads     map[WorkspaceID]cachedHead
+	wal       string
+	sharedMem bool
+	seed      sync.Mutex
+	active    map[Agent]time.Time
+	mu        sync.RWMutex
+	changed   chan struct{}
 }
 
 func Open(path string) (*SQLiteStore, error) {
@@ -98,6 +99,9 @@ func Open(path string) (*SQLiteStore, error) {
 		}
 		s.db.reads = reads
 		s.wal = file + "-wal"
+	} else if strings.EqualFold(params.Get("cache"), "shared") {
+		// Named shared in-memory DBs have no observable WAL across handles.
+		s.sharedMem = true
 	}
 	return s, nil
 }

@@ -166,6 +166,36 @@ func TestExternalEventHead(t *testing.T) {
 	}
 }
 
+func TestSharedMemoryEventHead(t *testing.T) {
+	dsn := "file:desk_shared_head_test?mode=memory&cache=shared"
+	writer, err := Open(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	reader, err := Open(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	r, err := writer.In("w").Create(ctx, "a", Ask{Key: "key", Title: "Ship?"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cursor := int64(1)
+	if p, err := reader.In("w").Events(ctx, "a", &cursor, 0, 10, []string{"decide"}); err != nil || len(p.Events) != 0 {
+		t.Fatalf("seed poll: %+v %v", p, err)
+	}
+	if _, err = writer.ForHuman("h", []WorkspaceID{"w"}).Apply(ctx, r.ID, Event{Kind: "decide", Text: "yes"}); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := reader.In("w").Events(ctx, "a", &cursor, 0, 10, []string{"decide"}); err != nil || len(p.Events) != 1 || p.NextCursor != 2 || p.Events[0].Kind != "decide" {
+		t.Fatalf("post-commit poll: %+v %v", p, err)
+	}
+}
+
 func TestDeskChaos(t *testing.T) {
 	s := setup(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)

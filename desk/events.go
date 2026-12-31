@@ -163,6 +163,13 @@ func (s *scope) Events(ctx context.Context, agent AgentID, after *int64, wait ti
 }
 
 func (s *scope) eventHead(ctx context.Context) (int64, error) {
+	if s.sharedMem {
+		var seq int64
+		if err := s.db.QueryRowContext(ctx, "SELECT coalesce(max(seq),0) FROM desk_outbox WHERE workspace_id=?", s.w).Scan(&seq); err != nil {
+			return 0, err
+		}
+		return seq, nil
+	}
 	lookup := func() (cachedHead, bool) {
 		stamp := s.snapshot()
 		s.mu.RLock()
