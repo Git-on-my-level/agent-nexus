@@ -123,9 +123,8 @@ test("a follow-up moves to Waiting and an agent reply brings the conversation ba
   });
   await mailbox(page, "Inbox");
   await expect(row(page, proposal.title)).toBeVisible();
-  // The row is back immediately. Open it after Desk's 15s detail cache
-  // expires. Advancing Date here leaves the real send and paint timers intact.
-  await page.clock.setFixedTime(new Date(Date.now() + 16_000));
+  // Opening the returned row immediately (within the 15s cache window) must
+  // detect the newer row version/mailbox and fetch the agent's reply.
   await row(page, proposal.title)
     .getByRole("button", { name: /^(?:Unread\. )?Which rollout/ })
     .click();

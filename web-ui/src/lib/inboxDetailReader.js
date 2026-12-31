@@ -2,6 +2,26 @@ import { createDetailPrefetcher } from "./inboxDetailPrefetch.js";
 import { createDetailRetry } from "./inboxDetailRetry.js";
 import { splitRowKey } from "./inboxThreadModel.js";
 
+function detailMatchesRow(cachedRow, listRow) {
+  if (!listRow) return true;
+  if (!cachedRow) return false;
+  if (
+    listRow.version != null &&
+    cachedRow.version != null &&
+    listRow.version !== cachedRow.version
+  )
+    return false;
+  if (
+    listRow.updated_at &&
+    cachedRow.updated_at &&
+    listRow.updated_at !== cachedRow.updated_at
+  )
+    return false;
+  if (listRow.mailbox && cachedRow.mailbox && listRow.mailbox !== cachedRow.mailbox)
+    return false;
+  return true;
+}
+
 /**
  * Coordinate selection, foreground reads and speculative reads. Both read
  * paths check the same generation so an older response cannot undo a write.
@@ -131,12 +151,17 @@ export function createInboxDetailReader(store) {
     store.reading = true;
     if (push) store.onSelect(key);
     if (confirmed) return;
-    // Warmed or just read, with no change reported since: nothing to fetch.
-    if (store.details[key] && prefetch.fresh(key)) {
+    // Warmed or just read, and the list row hasn't moved ahead since: nothing to fetch.
+    const cached = store.details[key];
+    const listRow = store.rows.find((r) => r.key === key);
+    if (cached && prefetch.fresh(key) && detailMatchesRow(cached.row, listRow)) {
       detailAbort?.abort();
       store.detailLoading = false;
       store.detailError = "";
-      return Promise.resolve(store.details[key].detail);
+      return Promise.resolve(cached.detail);
+    }
+    if (cached && !detailMatchesRow(cached.row, listRow)) {
+      prefetch.invalidate(key);
     }
     return store.loadDetail(key);
   }

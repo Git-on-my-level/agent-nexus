@@ -85,7 +85,6 @@ export const test = base.extend({
     );
     const exited = once(server, "close");
     const errors = [];
-    let loggingIn = true;
     const documents = [];
     page.on("request", (req) => {
       if (req.resourceType() === "document") documents.push(req.url());
@@ -93,17 +92,6 @@ export const test = base.extend({
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (message) => {
       if (message.type() !== "error") return;
-      // Chromium rejects the standalone workspace input's pattern during
-      // form validation. Keep all Desk render and interaction errors fatal.
-      if (
-        loggingIn &&
-        message
-          .text()
-          .startsWith(
-            "Pattern attribute value [a-zA-Z0-9_-]+ is not a valid regular expression:",
-          )
-      )
-        return;
       // Chromium logs a resource error for the real stale-proposal response.
       if (
         message.location().url.endsWith("/decide") &&
@@ -137,9 +125,6 @@ export const test = base.extend({
       async function open() {
         await page.goto(origin);
         await page.getByLabel("Human token").fill(human);
-        page.once("request", () => {
-          loggingIn = false;
-        });
         await page.getByRole("button", { name: "Open", exact: true }).click();
         await expect(
           page.getByRole("navigation", { name: "Inbox", exact: true }),

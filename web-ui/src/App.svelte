@@ -53,7 +53,7 @@
 {:else}
   <form onsubmit={connect}>
     <h1>{slug || "Decision Desk"}</h1>
-    <label>Workspace <input required pattern="[a-zA-Z0-9_-]+" bind:value={workspace} /></label>
+    <label>Workspace <input required pattern="[a-zA-Z0-9_\-]+" bind:value={workspace} /></label>
     <label>Human token <input type="password" required bind:value={token} /></label>
     <button disabled={busy}>Open</button>
     {#if error}<p role="alert">{error}</p>{/if}
