@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from "svelte/attachments";
   import HeadlineText from "$lib/components/ui/HeadlineText.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import { tick } from "svelte";
@@ -189,9 +190,8 @@
       <div class="reading-col">
         <ThreadHeader {row} {now} variant="mobile" />
         <h1
-          class="thread-title clamp"
-          class:is-long={title.cut}
-          use:tooltip={headlineTip(title)}
+          class={["thread-title clamp", { "is-long": title.cut }]}
+          {@attach fromAction(tooltip, () => headlineTip(title))}
         >
           <HeadlineText h={title} />
         </h1>

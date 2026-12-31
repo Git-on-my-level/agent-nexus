@@ -13,7 +13,9 @@
       ? ""
       : ` in ${store.workspace(store.scope)?.label ?? ""}`,
   );
-  const waiting = $derived(store.waitingPreview);
+  const waiting = $derived(
+    store.waitingPreview.map((row) => ({ row, state: waitState(row, now) })),
+  );
   const snoozed = $derived(store.countFor("snoozed"));
 
   function open(row) {
@@ -47,20 +49,19 @@
     </p>
     {#if waiting.length}
       <div class="inbox-zero-list">
-        {#each waiting as row (row.key)}
-          {@const w = waitState(row, now)}
+        {#each waiting as { row, state } (row.key)}
           <button
             class="inbox-zero-row"
             type="button"
             onclick={() => open(row)}
           >
-            <span class="inbox-zero-row-dot"><i class="dot {w.dot}"></i></span>
+            <span class="inbox-zero-row-dot"><i class="dot {state.dot}"></i></span>
             <span class="inbox-zero-row-text">
               <span class="inbox-zero-row-subject">{row.subject}</span>
               <span class="inbox-zero-row-meta">
                 <span translate="no">{agentLabel(row.owner_agent)}</span><span
                   class="sep">·</span
-                ><span class={w.tone ? `tone-${w.tone}` : ""}>{w.row}</span>
+                ><span class={state.tone ? `tone-${state.tone}` : ""}>{state.row}</span>
               </span>
             </span>
           </button>

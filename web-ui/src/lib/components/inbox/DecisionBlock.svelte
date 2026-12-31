@@ -101,6 +101,14 @@
         ? chosenOptionIndex(options, decision)
         : -1,
   );
+  const decided = $derived(!open);
+  const optionRows = $derived(
+    options.map((option, index) => ({
+      option,
+      chosen: chosenIndex === index,
+      reversibility: reversibilityPill(option),
+    })),
+  );
   const expiry = $derived(
     open ? expiryOf(entry, store.rowByKey(rowKey), now) : null,
   );
@@ -214,9 +222,14 @@
   </section>
 {:else}
   <section
-    class="decision {open ? 'is-open' : 'is-decided'}"
-    class:is-continued={continued}
-    class:is-withdrawn={withdrawn}
+    class={[
+      "decision",
+      open ? "is-open" : "is-decided",
+      {
+        "is-continued": continued,
+        "is-withdrawn": withdrawn,
+      },
+    ]}
     id="decision-{entry.id}"
     data-component="DecisionBlock"
     data-execution-mode={entry.execution_mode || undefined}
@@ -262,8 +275,7 @@
     {/if}
     {#if followThrough && options.length}
       <p
-        class="decision-follow-through"
-        class:is-warn={followThrough.tone === "warn"}
+        class={["decision-follow-through", { "is-warn": followThrough.tone === "warn" }]}
         role="note"
         data-follow-through={followThrough.state}
       >
@@ -301,18 +313,19 @@
         bind:this={ownOptions}
         onkeydown={onOptionsKeydown}
       >
-        {#each options as o, i (i)}
-          {@const chosen = chosenIndex === i}
-          {@const decided = !open}
-          {@const reversibility = reversibilityPill(o)}
+        {#each optionRows as { option: o, chosen, reversibility }, i (i)}
           <button
-            class="decision-option"
-            class:is-recommended={o.recommended && !decided}
-            class:is-chosen={chosen}
-            class:is-sealing={chosen && sealing}
-            class:is-dim={decided && !chosen}
-            class:is-dimming={decided && !chosen && sealing}
-            class:is-pending={handoffOpen && o.action === HANDOFF_ACTION}
+            class={[
+              "decision-option",
+              {
+                "is-recommended": o.recommended && !decided,
+                "is-chosen": chosen,
+                "is-sealing": chosen && sealing,
+                "is-dim": decided && !chosen,
+                "is-dimming": decided && !chosen && sealing,
+                "is-pending": handoffOpen && o.action === HANDOFF_ACTION,
+              },
+            ]}
             type="button"
             role="radio"
             aria-checked={chosen}
@@ -332,8 +345,12 @@
                     class="option-recommended"
                     ><Icon name="check" />Recommended</span
                   >{/if}{#if reversibility && !decided}<span
-                    class="option-reversibility"
-                    class:tone-danger={reversibility.tone === "danger"}
+                    class={[
+                      "option-reversibility",
+                      {
+                        "tone-danger": reversibility.tone === "danger",
+                      },
+                    ]}
                     data-option-reversibility>{reversibility.text}</span
                   >{/if}</span
               >
@@ -354,8 +371,7 @@
     {/if}
     {#if open && options.length && draftText}
       <p
-        class="decision-draft"
-        class:is-detached={draftDetached}
+        class={["decision-draft", { "is-detached": draftDetached }]}
         data-decision-draft={draftDetached ? "detached" : "attached"}
       >
         <Icon name={draftDetached ? "reply" : "comment"} />

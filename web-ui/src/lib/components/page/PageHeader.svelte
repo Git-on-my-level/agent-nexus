@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from "svelte/attachments";
   /**
    * The one page header: serif title, an optional eyebrow above, a meta
    * snippet on the title's baseline (a state badge), a quiet subtitle line
@@ -31,7 +32,10 @@
     {#if eyebrow}<div class="pg-header-eyebrow">{@render eyebrow()}</div>{/if}
     {#if title}
       <div class="pg-header-title-row">
-        <h1 class="pg-header-title clamp" use:tooltip={headlineTip(heading)}>
+        <h1
+          class="pg-header-title clamp"
+          {@attach fromAction(tooltip, () => headlineTip(heading))}
+        >
           <HeadlineText h={heading} />
         </h1>
         {#if meta}<div class="min-w-0">{@render meta()}</div>{/if}

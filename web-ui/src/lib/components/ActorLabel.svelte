@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from "svelte/attachments";
   import ActorAvatar from "$lib/components/ActorAvatar.svelte";
   import { isRawAgentId } from "$lib/agentIdentity.js";
   import { truncateActorDisplayName } from "$lib/avatarModel.js";
@@ -102,7 +103,10 @@
            the ellipsis gets it while it is cut. -->
       <span
         class="min-w-0 truncate {nameClass}"
-        use:tooltip={{ text: label, ifClipped: displayLine === label }}
+        {@attach fromAction(tooltip, () => ({
+          text: label,
+          ifClipped: displayLine === label,
+        }))}
         >{displayLine}</span
       >
       {#if timestamp}

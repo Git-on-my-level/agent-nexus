@@ -224,12 +224,16 @@
 <svelte:window onkeydown={onKeydown} />
 
 <div
-  class="nx"
+  class={[
+    "nx",
+    {
+      "is-mobile": ui.mobile,
+      "is-reading": ui.mobile && store.reading,
+      "is-rail-open": store.railOpen,
+    },
+  ]}
   bind:this={root}
   style:--dock-h={dockShown ? `${dockH}px` : null}
-  class:is-mobile={ui.mobile}
-  class:is-reading={ui.mobile && store.reading}
-  class:is-rail-open={store.railOpen}
   data-component="DeskInboxShell"
   onlocal-save-error={() =>
     (warning = "Draft not saved. Copy your text before leaving.")}
@@ -240,8 +244,7 @@
     <nav class="bottom-bar" aria-label="Inbox navigation">
       {#each ["inbox", "waiting", "fyi"] as box (box)}
         <button
-          class="bottom-bar-item"
-          class:is-active={store.mailbox === box}
+          class={["bottom-bar-item", { "is-active": store.mailbox === box }]}
           type="button"
           aria-current={store.mailbox === box ? "page" : undefined}
           onclick={() => void store.setMailbox(box)}

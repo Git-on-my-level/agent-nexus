@@ -18,9 +18,8 @@
 
 {#if level === "direct" || level === "witnessed" || level === "relayed"}
   <span
-    class="badge"
+    class={["badge", { warning: level === "relayed" }]}
     data-assurance={level}
-    class:warning={level === "relayed"}
   >
     {#if level === "direct"}Verified human answer{:else if level === "witnessed"}Witnessed
       relay{:else}Relayed by agent{/if}

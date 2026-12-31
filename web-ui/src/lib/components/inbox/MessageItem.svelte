@@ -70,9 +70,13 @@
 </script>
 
 <article
-  class="message"
-  class:is-pending={pending}
-  class:is-note={note}
+  class={[
+    "message",
+    {
+      "is-pending": pending,
+      "is-note": note,
+    },
+  ]}
   data-note={note ? "" : undefined}
   data-component="MessageItem"
 >
@@ -125,8 +129,7 @@
   {/if}
   {#if pending}
     <div
-      class="message-state"
-      class:is-failed={pending.state === "failed"}
+      class={["message-state", { "is-failed": pending.state === "failed" }]}
       role="status"
     >
       {#if pending.state === "holding"}Sending in a moment…

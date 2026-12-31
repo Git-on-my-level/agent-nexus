@@ -98,10 +98,14 @@
 </script>
 
 <div
-  class="thread-row"
-  class:is-selected={selected}
-  class:is-unread={row.unread && !ghost}
-  class:is-ghost={ghost}
+  class={[
+    "thread-row",
+    {
+      "is-selected": selected,
+      "is-unread": row.unread && !ghost,
+      "is-ghost": ghost,
+    },
+  ]}
   data-component="ThreadRow"
   data-thread-key={row.key}
   role="listitem"

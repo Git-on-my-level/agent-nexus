@@ -25,8 +25,7 @@
 
 {#if plan.notice}
   <p
-    class="composer-notice"
-    class:is-warn={plan.none}
+    class={["composer-notice", { "is-warn": plan.none }]}
     role="status"
     data-recipient-notice={plan.reason || "none"}
   >
