@@ -203,9 +203,9 @@ function linkedReport() {
           columns: ["Host", "Status"],
           rows: [
             {
-              cells: ["m5-mbp", "online"],
+              cells: ["build-node-1", "online"],
               source_ids: ["s1"],
-              entity: "m5-mbp",
+              entity: "build-node-1",
             },
           ],
         },
@@ -399,7 +399,7 @@ describe("cross-panel entity highlighting (real ECharts SVG)", () => {
 
     const claudeRow = resetsTable.querySelector('tr[data-entity="claude-1"]');
     const codexRow = resetsTable.querySelector('tr[data-entity="codex-2"]');
-    const otherRow = unrelatedTable.querySelector('tr[data-entity="m5-mbp"]');
+    const otherRow = unrelatedTable.querySelector('tr[data-entity="build-node-1"]');
     const claudeKpi = kpiPanel.querySelector('[data-entity="claude-1"]');
     const codexKpi = kpiPanel.querySelector('[data-entity="codex-2"]');
 

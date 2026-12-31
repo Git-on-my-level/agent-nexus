@@ -63,7 +63,7 @@ func TestEntityFieldAcceptedAcrossInteractivePanels(t *testing.T) {
 		entityPanel("evtbl", "evidence-table", map[string]any{
 			"columns": []any{"Account", "Status"},
 			"rows": []any{
-				map[string]any{"cells": []any{"antigravity", "ok"}, "source_ids": []any{"s1"}, "entity": "antigravity"},
+				map[string]any{"cells": []any{"provider-c", "ok"}, "source_ids": []any{"s1"}, "entity": "provider-c"},
 			},
 		}),
 		entityPanel("cmp", "comparison", map[string]any{
@@ -85,7 +85,7 @@ func TestEntityFieldAcceptedAcrossInteractivePanels(t *testing.T) {
 				"series": []any{
 					map[string]any{"type": "line", "name": "claude-1 (weekly)", "entity": "claude-1", "data": []any{50, 92}},
 					map[string]any{"type": "bar", "name": "codex-2 (weekly)", "entity": "codex-2", "data": []any{10, 14}},
-					map[string]any{"type": "scatter", "name": "antigravity", "entity": "antigravity", "data": []any{20, 30}},
+					map[string]any{"type": "scatter", "name": "provider-c", "entity": "provider-c", "data": []any{20, 30}},
 				},
 			},
 		}),
