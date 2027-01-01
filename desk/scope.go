@@ -3,6 +3,7 @@ package desk
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"slices"
 	"time"
@@ -62,6 +63,131 @@ func (s *scope) Find(ctx context.Context, id AgentID, key string) (r Receipt, er
 	r.AskID = AskID(r.ID)
 	return
 }
+
+type OpenAsk struct {
+	AskID          AskID      `json:"ask_id"`
+	ThreadID       ThreadID   `json:"thread_id"`
+	AgentID        AgentID    `json:"agent_id"`
+	SubjectRef     SubjectRef `json:"subject_ref"`
+	Title          string     `json:"title"`
+	Turn           string     `json:"turn"`
+	Mailbox        Mailbox    `json:"mailbox"`
+	Expired        bool       `json:"expired"`
+	ExpiresAt      *time.Time `json:"expires_at,omitempty"`
+	LastActivityAt time.Time  `json:"last_activity_at"`
+}
+
+type OpenAsksPage struct {
+	WorkspaceID WorkspaceID `json:"workspace_id"`
+	OpenCount   int         `json:"open_count"`
+	Truncated   bool        `json:"truncated"`
+	NextCursor  string      `json:"next_cursor,omitempty"`
+	Asks        []OpenAsk   `json:"asks"`
+}
+
+const openAsksPageSize = 200
+
+func (s *scope) OpenAsks(ctx context.Context, after string) (OpenAsksPage, error) {
+	page := OpenAsksPage{WorkspaceID: s.w, Asks: []OpenAsk{}}
+	if !s.agent() {
+		return page, Forbidden
+	}
+	var c cursor
+	if after != "" {
+		b, err := base64.RawURLEncoding.DecodeString(after)
+		if err != nil || json.Unmarshal(b, &c) != nil {
+			return page, Invalid
+		}
+	}
+	now := time.Now().UTC()
+	tx, err := s.db.reads.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return page, err
+	}
+	defer tx.Rollback()
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM desk_threads t JOIN desk_asks q USING(workspace_id,thread_id)
+		WHERE t.workspace_id=? AND q.tell=0 AND t.closed_at IS NULL`, s.w).Scan(&page.OpenCount); err != nil {
+		return page, err
+	}
+	query := `SELECT t.thread_id,t.agent_id,t.turn,t.snoozed_until,t.last_activity_at,t.follow_up_pickup_due_at,t.follow_up_due_at,t.follow_up_picked_up_at,
+		EXISTS(SELECT 1 FROM desk_answers d WHERE d.workspace_id=t.workspace_id AND d.thread_id=t.thread_id AND d.seq>t.answer_floor),q.ask
+		FROM desk_threads t JOIN desk_asks q USING(workspace_id,thread_id)
+		WHERE t.workspace_id=? AND q.tell=0 AND t.closed_at IS NULL `
+	args := []any{s.w}
+	if after != "" {
+		query += `AND t.last_activity_at<=? AND (t.last_activity_at<? OR t.thread_id>?) `
+		args = append(args, c.At, c.At, c.ID)
+	}
+	rows, err := tx.QueryContext(ctx, query+`ORDER BY t.last_activity_at DESC,t.thread_id LIMIT ?`, append(args, openAsksPageSize+1)...)
+	if err != nil {
+		return page, err
+	}
+	defer rows.Close()
+	type rowItem struct {
+		ask    OpenAsk
+		lastAt int64
+	}
+	var items []rowItem
+	for rows.Next() {
+		var tid ThreadID
+		var aid AgentID
+		var turn string
+		var snooze, pickup, due, picked *int64
+		var lastAt int64
+		var hasAnswer bool
+		var rawAsk []byte
+		if err := rows.Scan(&tid, &aid, &turn, &snooze, &lastAt, &pickup, &due, &picked, &hasAnswer, &rawAsk); err != nil {
+			return page, err
+		}
+		var q Ask
+		if err := json.Unmarshal(rawAsk, &q); err != nil {
+			return page, err
+		}
+		instant := func(n *int64) *time.Time {
+			if n == nil {
+				return nil
+			}
+			v := time.Unix(0, *n).UTC()
+			return &v
+		}
+		t := Thread{
+			Receipt: Receipt{ID: tid, AskID: AskID(tid)}, Agent: aid, Turn: turn, Ask: q,
+			SnoozedUntil: instant(snooze), FollowUpPickupDueAt: instant(pickup),
+			FollowUpDueAt: instant(due), FollowUpPickedUpAt: instant(picked),
+			hasAnswer: hasAnswer,
+		}
+		t.refresh(now)
+		items = append(items, rowItem{
+			lastAt: lastAt,
+			ask: OpenAsk{
+				AskID:          AskID(tid),
+				ThreadID:       tid,
+				AgentID:        aid,
+				SubjectRef:     q.Subject,
+				Title:          q.Title,
+				Turn:           turn,
+				Mailbox:        t.Mailbox(now),
+				Expired:        t.Expired,
+				ExpiresAt:      q.ExpiresAt,
+				LastActivityAt: time.Unix(0, lastAt).UTC(),
+			},
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return page, err
+	}
+	if len(items) > openAsksPageSize {
+		items = items[:openAsksPageSize]
+		last := items[len(items)-1]
+		page.Truncated = true
+		page.NextCursor = base64.RawURLEncoding.EncodeToString(pack(cursor{At: last.lastAt, ID: last.ask.ThreadID, W: s.w}))
+	}
+	for _, it := range items {
+		page.Asks = append(page.Asks, it.ask)
+	}
+	return page, nil
+}
+
 func (s *scope) Count(ctx context.Context, id AgentID) (n int, err error) {
 	if !s.agent() {
 		return 0, Forbidden

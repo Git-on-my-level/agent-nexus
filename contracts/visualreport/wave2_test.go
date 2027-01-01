@@ -318,7 +318,7 @@ func TestWave2FieldsPublishedInDescribePanel(t *testing.T) {
 		panel string
 		want  []string
 	}{
-		{"table", []string{`"spark"`, `"label"`, `"tone"`}},
+		{"table", []string{`"spark"`, `"link"`, `"label"`, `"tone"`}},
 		{"metric-strip", []string{`"delta"`, `"delta_tone"`}},
 		{"chart", []string{`"format"`, `"referenceLines"`, `"yAxisIndex"`}},
 	}
@@ -337,5 +337,56 @@ func TestWave2FieldsPublishedInDescribePanel(t *testing.T) {
 				t.Errorf("DescribePanel(%q) missing %s", tc.panel, needle)
 			}
 		}
+	}
+}
+
+func TestLinkTableCellsValidation(t *testing.T) {
+	report := entityReportBase()
+	report["panels"] = []any{
+		entityPanel("tbl", "table", map[string]any{
+			"columns": []any{"Initiative", "Go to"},
+			"rows": []any{
+				map[string]any{
+					"cells": []any{
+						"Churn",
+						map[string]any{"link": "https://app.t3.codes/threads/env1/thread-1", "label": "SCA-10465"},
+					},
+					"source_ids": []any{"s1"},
+				},
+			},
+		}),
+	}
+	if errs := validateWave2(t, report); len(errs) != 0 {
+		t.Fatalf("expected valid https link cell, got %v", errs)
+	}
+
+	badCases := []struct {
+		name string
+		cell any
+		want string
+	}{
+		{"http-rejected", map[string]any{"link": "http://example.com/a", "label": "HTTP"}, "HTTPS URL"},
+		{"javascript-rejected", map[string]any{"link": "javascript:alert(1)", "label": "XSS"}, "HTTPS URL"},
+		{"credentials-rejected", map[string]any{"link": "https://user:pass@example.com/a", "label": "Creds"}, "HTTPS URL"},
+		{"missing-label", map[string]any{"link": "https://example.com/a"}, "missing"},
+		{"empty-label", map[string]any{"link": "https://example.com/a", "label": "   "}, "nonempty"},
+		{"long-label", map[string]any{"link": "https://example.com/a", "label": strings.Repeat("a", 81)}, "at most 80"},
+		{"extra-field", map[string]any{"link": "https://example.com/a", "label": "OK", "tone": "info"}, "unsupported"},
+		{"mutually-exclusive-pill", map[string]any{"link": "https://example.com/a", "label": "OK", "pill": "x"}, "{link, label}"},
+	}
+	for _, tc := range badCases {
+		t.Run(tc.name, func(t *testing.T) {
+			rep := entityReportBase()
+			rep["panels"] = []any{
+				entityPanel("tbl", "table", map[string]any{
+					"columns": []any{"Go to"},
+					"rows":    []any{map[string]any{"cells": []any{tc.cell}, "source_ids": []any{"s1"}}},
+				}),
+			}
+			errs := validateWave2(t, rep)
+			if len(errs) == 0 || !strings.Contains(strings.Join(errs, " "), tc.want) {
+				t.Fatalf("expected error containing %q, got %v", tc.want, errs)
+			}
+		})
 	}
 }

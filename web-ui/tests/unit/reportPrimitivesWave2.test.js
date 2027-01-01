@@ -606,4 +606,83 @@ describe("Wave 2 DOM & real ECharts SVG integration", () => {
     expect(refData.every((l) => l.lineStyle.opacity === 0.45)).toBe(true);
     expect(refData.every((l) => l.label.show === true)).toBe(true);
   });
+
+  it("validates, sorts, filters, and renders https-only link table cells", () => {
+    const valid = baseReport([
+      panel("company", "table", {
+        columns: ["Initiative", "Go to"],
+        rows: [
+          {
+            entity: "churn",
+            cells: [
+              "Churn",
+              {
+                link: "https://app.t3.codes/threads/env1/thread-1",
+                label: "SCA-10465",
+              },
+            ],
+            source_ids: ["s1"],
+          },
+          {
+            entity: "battery",
+            cells: [
+              "Battery",
+              {
+                link: "https://multica.example/issues/SCA-11606",
+                label: "SCA-11606",
+              },
+            ],
+            source_ids: ["s1"],
+          },
+        ],
+      }),
+    ]);
+    expect(validateSnapshotReport(valid).valid).toBe(true);
+
+    const badHttp = baseReport([
+      panel("company", "table", {
+        columns: ["Go to"],
+        rows: [
+          {
+            cells: [{ link: "http://example.com/a", label: "Insecure" }],
+            source_ids: ["s1"],
+          },
+        ],
+      }),
+    ]);
+    const badRes = validateSnapshotReport(badHttp);
+    expect(badRes.valid).toBe(false);
+    expect(badRes.errors.join(" ")).toMatch(/HTTPS URL/i);
+
+    const badIdn = baseReport([
+      panel("company", "table", {
+        columns: ["Go to"],
+        rows: [
+          {
+            cells: [
+              { link: "https://xn--exmple-cua.com/a", label: "Punycode" },
+            ],
+            source_ids: ["s1"],
+          },
+        ],
+      }),
+    ]);
+    expect(validateSnapshotReport(badIdn).valid).toBe(false);
+
+    const rows = valid.panels[0].data.rows.map((row) => ({
+      row,
+      cells: row.cells,
+    }));
+    expect(filterTableRows(rows, "SCA-10465")).toHaveLength(1);
+    expect(sortTableRows(rows, 1, "desc")[0].cells[1].label).toBe("SCA-11606");
+
+    const { container } = render(SnapshotReport, { report: valid });
+    const links = [...container.querySelectorAll("a.cell-link")];
+    expect(links).toHaveLength(2);
+    expect(links[0].getAttribute("href")).toBe(
+      "https://app.t3.codes/threads/env1/thread-1",
+    );
+    expect(links[0].getAttribute("rel")).toBe("noopener noreferrer");
+    expect(links[0].textContent).toBe("SCA-10465");
+  });
 });

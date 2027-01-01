@@ -18,6 +18,7 @@ type Scope interface {
 	Get(context.Context, WorkspaceID, ThreadID) (Thread, error)
 	Find(context.Context, AgentID, string) (Receipt, error)
 	Count(context.Context, AgentID) (int, error)
+	OpenAsks(context.Context, string) (OpenAsksPage, error)
 	Poll(context.Context, AgentID, []AskID, time.Duration) ([]Thread, error)
 	List(context.Context, Mailbox, string) (Page, error)
 	Agents(context.Context) ([]Agent, error)

@@ -64,6 +64,9 @@ export function cellSearchText(cell) {
     if (Array.isArray(cell.spark)) {
       return cell.label ? String(cell.label) : "";
     }
+    if (typeof cell.link === "string" && typeof cell.label === "string") {
+      return cell.label;
+    }
   }
   return "";
 }
@@ -91,6 +94,9 @@ export function parseSortableValue(cell) {
     }
     if (typeof cell.pill === "string") {
       return parseSortableValue(cell.pill);
+    }
+    if (typeof cell.link === "string" && typeof cell.label === "string") {
+      return parseSortableValue(cell.label);
     }
     return { missing: true };
   }

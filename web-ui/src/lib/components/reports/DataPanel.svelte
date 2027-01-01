@@ -16,6 +16,7 @@
     sparklineGeometry,
   } from "$lib/reportTable.js";
   import { isUnavailableValue, metricValue } from "$lib/unavailableValue.js";
+  import { safeHttpsReportUrl } from "$lib/visualReports.js";
   import { scrollEdges } from "$lib/actions/scrollEdges.js";
   import UnavailableValue from "../UnavailableValue.svelte";
   import ReportChart from "./ReportChart.svelte";
@@ -76,6 +77,18 @@
       Array.isArray(cell.spark) &&
       cell.spark.length >= 2 &&
       cell.spark.every((n) => typeof n === "number" && Number.isFinite(n))
+    );
+  }
+
+  function isLinkCell(cell) {
+    return (
+      cell !== null &&
+      typeof cell === "object" &&
+      !Array.isArray(cell) &&
+      typeof cell.link === "string" &&
+      typeof cell.label === "string" &&
+      Boolean(cell.label.trim()) &&
+      Boolean(safeHttpsReportUrl(cell.link))
     );
   }
 
@@ -344,6 +357,7 @@
                 onkeydown={(event) => {
                   if (
                     item.interactive &&
+                    !shouldIgnoreInteractiveClick(event) &&
                     (event.key === "Enter" || event.key === " ")
                   ) {
                     event.preventDefault();
@@ -361,6 +375,13 @@
                       >
                     {:else if isSparkCell(cell)}
                       {@render spark(cell)}
+                    {:else if isLinkCell(cell)}
+                      <a
+                        class="cell-link"
+                        href={safeHttpsReportUrl(cell.link)}
+                        target="_blank"
+                        rel="noopener noreferrer">{cell.label}</a
+                      >
                     {:else}
                       {cell ?? "—"}
                     {/if}
@@ -670,6 +691,20 @@
     color: var(--text-secondary);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
+  }
+  .cell-link {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    font-weight: var(--weight-medium);
+  }
+  .cell-link:hover {
+    opacity: 0.85;
+  }
+  .cell-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: var(--radius-xs);
   }
   @media (max-width: 640px) {
     .report-panel,
