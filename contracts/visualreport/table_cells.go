@@ -1,20 +1,30 @@
 package visualreport
 
-import "math"
+import (
+	"math"
+	"strings"
+)
+
+func safeHTTPSURL(value any) bool {
+	s, ok := value.(string)
+	return ok && strings.HasPrefix(strings.ToLower(s), "https://") && safeURL(s)
+}
 
 func (v *validator) tableCell(raw any, path string) {
+	const cellKindsMsg = "must be a string, a {meter, label?, tone?} object, a {pill, tone?} object, a {spark, label?, tone?} object, or a {link, label} object"
 	if _, isStr := raw.(string); isStr {
 		v.text(raw, path, 2000, true)
 		return
 	}
 	m, ok := raw.(map[string]any)
 	if !ok {
-		v.add(path, "must be a string, a {meter, label?, tone?} object, a {pill, tone?} object, or a {spark, label?, tone?} object")
+		v.add(path, cellKindsMsg)
 		return
 	}
 	_, hasMeter := m["meter"]
 	_, hasPill := m["pill"]
 	_, hasSpark := m["spark"]
+	_, hasLink := m["link"]
 	kinds := 0
 	if hasMeter {
 		kinds++
@@ -25,8 +35,11 @@ func (v *validator) tableCell(raw any, path string) {
 	if hasSpark {
 		kinds++
 	}
+	if hasLink {
+		kinds++
+	}
 	if kinds != 1 {
-		v.add(path, "must be a string, a {meter, label?, tone?} object, a {pill, tone?} object, or a {spark, label?, tone?} object")
+		v.add(path, cellKindsMsg)
 		return
 	}
 	switch {
@@ -72,5 +85,14 @@ func (v *validator) tableCell(raw any, path string) {
 		if x, exists := cell["tone"]; exists {
 			v.enum(x, path+".tone", tableCellSpark.values("tone")...)
 		}
+	case hasLink:
+		cell, ok := object(m, path, tableCellLink, v.add)
+		if !ok {
+			return
+		}
+		if !safeHTTPSURL(cell["link"]) {
+			v.add(path+".link", "must be an absolute HTTPS URL without credentials and with an ASCII hostname")
+		}
+		v.text(cell["label"], path+".label", 80, false)
 	}
 }

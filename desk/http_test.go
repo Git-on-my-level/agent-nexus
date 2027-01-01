@@ -140,6 +140,21 @@ func TestHTTP(t *testing.T) {
 	if err := s.db.QueryRow("SELECT count(*) FROM desk_dashboards WHERE workspace_id='w'").Scan(&n); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
+	// Agent-scoped workspace open asks endpoint exposes metadata across agents in the same workspace only.
+	if _, err := s.In("w").Create(context.Background(), "other-agent", Ask{Key: "open-1", Title: "Approve redesign", Subject: "SCA-10465"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.In("w").Create(context.Background(), "other-agent", Ask{Key: "tell-1", Title: "FYI only"}, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.In("outside").Create(context.Background(), "other-agent", Ask{Key: "outside-1", Title: "Secret outside"}, false); err != nil {
+		t.Fatal(err)
+	}
+	openBody := call("a", "GET", "/v2/w/asks/open", "", 200)
+	if !strings.Contains(openBody, `"subject_ref":"SCA-10465"`) || !strings.Contains(openBody, `"agent_id":"other-agent"`) || strings.Contains(openBody, "FYI only") || strings.Contains(openBody, "Secret outside") {
+		t.Fatalf("unexpected open asks response: %s", openBody)
+	}
+	call("a", "GET", "/v2/outside/asks/open", "", 403)
 }
 
 func TestHumanWebAnswers(t *testing.T) {

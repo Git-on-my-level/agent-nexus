@@ -76,6 +76,11 @@ function timestampMillis(value) {
 }
 
 /** Only explicit, credential-free HTTP(S) links may be rendered as anchors. */
+export function safeHttpsReportUrl(value) {
+  const safe = safeReportUrl(value);
+  return safe && /^https:\/\//i.test(safe) ? safe : "";
+}
+
 export function safeReportUrl(value) {
   if (
     typeof value !== "string" ||
@@ -588,15 +593,19 @@ function validateReport(report) {
               if (!isRecord(cell)) {
                 add(
                   cellPath,
-                  "must be a string, a {meter, label?, tone?} object, a {pill, tone?} object, or a {spark, label?, tone?} object",
+                  "must be a string, a {meter, label?, tone?} object, a {pill, tone?} object, a {spark, label?, tone?} object, or a {link, label} object",
                 );
                 return;
               }
               const hasMeter = Object.hasOwn(cell, "meter");
               const hasPill = Object.hasOwn(cell, "pill");
               const hasSpark = Object.hasOwn(cell, "spark");
+              const hasLink = Object.hasOwn(cell, "link");
               const cellKinds =
-                Number(hasMeter) + Number(hasPill) + Number(hasSpark);
+                Number(hasMeter) +
+                Number(hasPill) +
+                Number(hasSpark) +
+                Number(hasLink);
               const cellTones = [
                 "neutral",
                 "info",
@@ -607,7 +616,7 @@ function validateReport(report) {
               if (cellKinds !== 1) {
                 add(
                   cellPath,
-                  "must be a string, a {meter, label?, tone?} object, a {pill, tone?} object, or a {spark, label?, tone?} object",
+                  "must be a string, a {meter, label?, tone?} object, a {pill, tone?} object, a {spark, label?, tone?} object, or a {link, label} object",
                 );
               } else if (hasMeter) {
                 if (!record(cell, cellPath, ["meter"], ["label", "tone"]))
@@ -651,6 +660,14 @@ function validateReport(report) {
                   string(cell.label, `${cellPath}.label`, 40, true);
                 if (cell.tone !== undefined)
                   enumeration(cell.tone, `${cellPath}.tone`, cellTones);
+              } else if (hasLink) {
+                if (!record(cell, cellPath, ["link", "label"])) return;
+                if (!safeHttpsReportUrl(cell.link))
+                  add(
+                    `${cellPath}.link`,
+                    "must be an absolute HTTPS URL without credentials",
+                  );
+                string(cell.label, `${cellPath}.label`, 80, false);
               }
             });
             references(row.source_ids, `${rowPath}.source_ids`, panelSources);

@@ -65,10 +65,11 @@ var (
 	comparisonItem  = Shape{Required: []string{"title", "summary", "verdict", "attributes"}, Optional: []string{"entity"}, Enums: map[string][]string{"verdict": {"recommended", "neutral", "caution"}}, Notes: map[string]string{"attributes": "1–10 items", "entity": "optional cross-panel focus key, at most 80 characters"}}
 	comparisonAttr  = Shape{Required: []string{"label", "value"}}
 	tableData       = Shape{Required: []string{"columns", "rows"}, Notes: map[string]string{"columns": "1–12 strings", "rows": "0–200 rows"}}
-	tableRow        = Shape{Required: []string{"cells", "source_ids"}, Optional: []string{"entity"}, Notes: map[string]string{"cells": "one string, {meter, label?, tone?}, {pill, tone?}, or {spark, label?, tone?} per column", "source_ids": "a subset of the panel's source_ids", "entity": "optional cross-panel focus key, at most 80 characters"}}
+	tableRow        = Shape{Required: []string{"cells", "source_ids"}, Optional: []string{"entity"}, Notes: map[string]string{"cells": "one string, {meter, label?, tone?}, {pill, tone?}, {spark, label?, tone?}, or {link, label} per column", "source_ids": "a subset of the panel's source_ids", "entity": "optional cross-panel focus key, at most 80 characters"}}
 	tableCellMeter  = Shape{Required: []string{"meter"}, Optional: []string{"label", "tone"}, Enums: map[string][]string{"tone": {"neutral", "info", "positive", "warning", "danger"}}, Notes: map[string]string{"meter": "finite number in 0..1", "label": "optional text, at most 80 characters"}}
 	tableCellPill   = Shape{Required: []string{"pill"}, Optional: []string{"tone"}, Enums: map[string][]string{"tone": {"neutral", "info", "positive", "warning", "danger"}}, Notes: map[string]string{"pill": "nonempty text, at most 80 characters"}}
 	tableCellSpark  = Shape{Required: []string{"spark"}, Optional: []string{"label", "tone"}, Enums: map[string][]string{"tone": {"neutral", "info", "positive", "warning", "danger"}}, Notes: map[string]string{"spark": "2–30 finite numbers within ±1e12", "label": "optional text, at most 40 characters"}}
+	tableCellLink   = Shape{Required: []string{"link", "label"}, Notes: map[string]string{"link": "absolute https URL without credentials and with an ASCII hostname", "label": "nonempty link text, at most 80 characters"}}
 	milestoneData   = Shape{Required: []string{"items"}, Notes: map[string]string{"items": "0–100 items"}}
 	milestoneItem   = Shape{Required: []string{"label", "date", "status", "detail", "source_ids"}, Enums: map[string][]string{"status": {"complete", "pending", "unknown"}}, Notes: map[string]string{"date": "timestamp or null", "source_ids": "a subset of the panel's source_ids"}}
 	dependencyData  = Shape{Required: []string{"nodes", "edges"}, Notes: map[string]string{"nodes": "0–40 nodes", "edges": "0–80 edges"}}
@@ -283,7 +284,7 @@ func panelDataShapes(typ string) map[string]Shape {
 	case "comparison":
 		return map[string]Shape{"data": comparisonData, "data.items[]": comparisonItem, "data.items[].attributes[]": comparisonAttr}
 	case "evidence-table", "table":
-		return map[string]Shape{"data": tableData, "data.rows[]": tableRow, "data.rows[].cells[meter]": tableCellMeter, "data.rows[].cells[pill]": tableCellPill, "data.rows[].cells[spark]": tableCellSpark}
+		return map[string]Shape{"data": tableData, "data.rows[]": tableRow, "data.rows[].cells[meter]": tableCellMeter, "data.rows[].cells[pill]": tableCellPill, "data.rows[].cells[spark]": tableCellSpark, "data.rows[].cells[link]": tableCellLink}
 	case "milestone-timeline":
 		return map[string]Shape{"data": milestoneData, "data.items[]": milestoneItem}
 	case "dependency-diagram":

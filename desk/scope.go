@@ -62,6 +62,77 @@ func (s *scope) Find(ctx context.Context, id AgentID, key string) (r Receipt, er
 	r.AskID = AskID(r.ID)
 	return
 }
+
+type OpenAsk struct {
+	AskID          AskID      `json:"ask_id"`
+	ThreadID       ThreadID   `json:"thread_id"`
+	AgentID        AgentID    `json:"agent_id"`
+	SubjectRef     SubjectRef `json:"subject_ref"`
+	Title          string     `json:"title"`
+	Turn           string     `json:"turn"`
+	Mailbox        Mailbox    `json:"mailbox"`
+	Expired        bool       `json:"expired"`
+	ExpiresAt      *time.Time `json:"expires_at,omitempty"`
+	LastActivityAt time.Time  `json:"last_activity_at"`
+}
+
+func (s *scope) OpenAsks(ctx context.Context) ([]OpenAsk, error) {
+	if !s.agent() {
+		return nil, Forbidden
+	}
+	now := time.Now().UTC()
+	rows, err := s.db.reads.QueryContext(ctx, `SELECT t.thread_id,t.agent_id,t.turn,t.snoozed_until,t.last_activity_at,t.follow_up_pickup_due_at,t.follow_up_due_at,t.follow_up_picked_up_at,q.ask
+		FROM desk_threads t JOIN desk_asks q USING(workspace_id,thread_id)
+		WHERE t.workspace_id=? AND q.tell=0 AND t.closed_at IS NULL
+		ORDER BY t.last_activity_at DESC,t.thread_id LIMIT 100`, s.w)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []OpenAsk{}
+	for rows.Next() {
+		var tid ThreadID
+		var aid AgentID
+		var turn string
+		var snooze, pickup, due, picked *int64
+		var lastAt int64
+		var rawAsk []byte
+		if err := rows.Scan(&tid, &aid, &turn, &snooze, &lastAt, &pickup, &due, &picked, &rawAsk); err != nil {
+			return nil, err
+		}
+		var q Ask
+		if err := json.Unmarshal(rawAsk, &q); err != nil {
+			return nil, err
+		}
+		instant := func(n *int64) *time.Time {
+			if n == nil {
+				return nil
+			}
+			v := time.Unix(0, *n).UTC()
+			return &v
+		}
+		t := Thread{
+			Receipt: Receipt{ID: tid, AskID: AskID(tid)}, Agent: aid, Turn: turn, Ask: q,
+			SnoozedUntil: instant(snooze), FollowUpPickupDueAt: instant(pickup),
+			FollowUpDueAt: instant(due), FollowUpPickedUpAt: instant(picked),
+		}
+		t.refresh(now)
+		out = append(out, OpenAsk{
+			AskID:          AskID(tid),
+			ThreadID:       tid,
+			AgentID:        aid,
+			SubjectRef:     q.Subject,
+			Title:          q.Title,
+			Turn:           turn,
+			Mailbox:        t.Mailbox(now),
+			Expired:        t.Expired,
+			ExpiresAt:      q.ExpiresAt,
+			LastActivityAt: time.Unix(0, lastAt).UTC(),
+		})
+	}
+	return out, rows.Err()
+}
+
 func (s *scope) Count(ctx context.Context, id AgentID) (n int, err error) {
 	if !s.agent() {
 		return 0, Forbidden
