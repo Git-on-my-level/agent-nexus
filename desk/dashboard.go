@@ -28,6 +28,20 @@ func (s *scope) Put(ctx context.Context, d DashboardSnapshot) error {
 	}
 	return checked(s.db.ExecContext(ctx, `INSERT INTO desk_dashboards VALUES(?,?,?,?,?,?) ON CONFLICT(workspace_id,slug) DO UPDATE SET generation=excluded.generation,valid_until=excluded.valid_until,observed_at=excluded.observed_at,report=excluded.report WHERE excluded.generation>generation`, s.w, d.Slug, d.Generation, d.ValidUntil.Format(time.RFC3339Nano), d.ObservedAt.Format(time.RFC3339Nano), []byte(d.Report)))
 }
+func (s *scope) DeleteDashboard(ctx context.Context, name string) (bool, error) {
+	if !s.agent() {
+		return false, Forbidden
+	}
+	if !slug.MatchString(name) {
+		return false, &ValidationError{Details: []string{"slug: must match ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"}}
+	}
+	res, err := s.db.ExecContext(ctx, `DELETE FROM desk_dashboards WHERE workspace_id=? AND slug=?`, s.w, name)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
 func (s *scope) Dashboards(ctx context.Context, name string) ([]DashboardSnapshot, error) {
 	if !s.allows(s.w) || s.human && name == "" {
 		return nil, Forbidden

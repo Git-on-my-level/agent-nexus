@@ -58,3 +58,30 @@ func TestNon2xxIncludesServerBody(t *testing.T) {
 		t.Fatalf("expected validation detail in error, got: %v", err)
 	}
 }
+
+func TestDashDelete(t *testing.T) {
+	var gotMethod, gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath = r.Method, r.URL.Path
+		_, _ = w.Write([]byte(`{"slug":"old-dash","deleted":true}`))
+	}))
+	defer srv.Close()
+	var out, errOut bytes.Buffer
+	getenv := func(k string) string {
+		switch k {
+		case "ANX_DESK_URL":
+			return srv.URL
+		case "ANX_DESK_WORKSPACE":
+			return "ws_1"
+		case "ANX_DESK_TOKEN":
+			return "anxd_test"
+		}
+		return ""
+	}
+	if err := run([]string{"dash", "delete", "old-dash"}, getenv, strings.NewReader(""), &out, &errOut); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if gotMethod != "DELETE" || gotPath != "/v2/ws_1/dashboards/old-dash" || !strings.Contains(out.String(), `"deleted": true`) {
+		t.Fatalf("got method=%q path=%q out=%q", gotMethod, gotPath, out.String())
+	}
+}
