@@ -18,7 +18,7 @@ type api struct {
 func Handler(s Store, a Authenticator) http.Handler {
 	h := api{s, a}
 	m := http.NewServeMux()
-	for _, route := range []string{"GET /events", "GET /asks/{id}", "POST /asks/{id}/reply", "POST /asks/{id}/revise", "GET /webhook", "PUT /webhook", "DELETE /webhook", "POST /asks", "GET /asks", "GET /asks/open-count", "POST /asks/{id}/withdraw", "POST /asks/{id}/relay", "POST /asks/{id}/witness", "POST /tells", "POST /tells/{id}/withdraw", "POST /deliveries/claim", "POST /deliveries/{id}/ack", "PUT /dashboards/{slug}", "GET /dashboards/{slug}", "GET /dashboards"} {
+	for _, route := range []string{"GET /events", "GET /asks/{id}", "POST /asks/{id}/reply", "POST /asks/{id}/revise", "GET /webhook", "PUT /webhook", "DELETE /webhook", "POST /asks", "GET /asks", "GET /asks/open-count", "POST /asks/{id}/withdraw", "POST /asks/{id}/relay", "POST /asks/{id}/witness", "POST /tells", "POST /tells/{id}/withdraw", "POST /deliveries/claim", "POST /deliveries/{id}/ack", "PUT /dashboards/{slug}", "DELETE /dashboards/{slug}", "GET /dashboards/{slug}", "GET /dashboards"} {
 		method, path, _ := strings.Cut(route, " ")
 		m.HandleFunc(method+" /v2/{workspace}"+path, h.handle)
 	}

@@ -128,6 +128,18 @@ func TestHTTP(t *testing.T) {
 	if err := s.db.QueryRow("SELECT count(*),max(generation) FROM desk_dashboards WHERE workspace_id='w'").Scan(&n, &g); err != nil || n != 1 || g != 100 {
 		t.Fatal(n, g, err)
 	}
+	call("h", "DELETE", dash, "", 403)
+	call("a", "DELETE", "/v2/w/dashboards/_bad", "", 400)
+	if body := call("a", "DELETE", dash, "", 200); !strings.Contains(body, `"deleted":true`) {
+		t.Fatal(body)
+	}
+	if body := call("a", "DELETE", dash, "", 200); !strings.Contains(body, `"deleted":false`) {
+		t.Fatal(body)
+	}
+	call("h", "GET", dash, "", 404)
+	if err := s.db.QueryRow("SELECT count(*) FROM desk_dashboards WHERE workspace_id='w'").Scan(&n); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
 }
 
 func TestHumanWebAnswers(t *testing.T) {

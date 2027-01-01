@@ -15,6 +15,13 @@ func dashboardRequest(s Scope, r *http.Request) (any, error) {
 		d.Slug = name
 		return d, s.Put(r.Context(), d)
 	}
+	if r.Method == "DELETE" {
+		deleted, err := s.DeleteDashboard(r.Context(), name)
+		if err != nil {
+			return nil, err
+		}
+		return obj{"slug": name, "deleted": deleted}, nil
+	}
 	rows, err := s.Dashboards(r.Context(), name)
 	if err != nil {
 		return nil, err

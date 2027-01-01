@@ -24,6 +24,7 @@ type Scope interface {
 	Claim(context.Context, AgentID, time.Time) (OutboxEvent, error)
 	Ack(context.Context, AgentID, string, time.Time) error
 	Put(context.Context, DashboardSnapshot) error
+	DeleteDashboard(context.Context, string) (bool, error)
 	Dashboards(context.Context, string) ([]DashboardSnapshot, error)
 }
 type Page struct {

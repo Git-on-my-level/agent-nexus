@@ -42,6 +42,7 @@ const usage = `anx [flags] command arguments
   withdraw ASK [REASON]
   dash push SLUG FILE    snapshot JSON, - for stdin
   dash get [SLUG]
+  dash delete SLUG
 `
 
 func run(argv []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) error {
@@ -241,6 +242,8 @@ func run(argv []string, getenv func(string) string, stdin io.Reader, stdout, std
 			}
 		} else if id == "get" && len(args) <= 1 {
 			method = "GET"
+		} else if id == "delete" && len(args) == 1 {
+			method = "DELETE"
 		} else {
 			return errors.New(usage)
 		}
