@@ -77,8 +77,16 @@ function timestampMillis(value) {
 
 /** Only explicit, credential-free HTTP(S) links may be rendered as anchors. */
 export function safeHttpsReportUrl(value) {
+  if (typeof value !== "string" || /[^\x20-\x7e]/.test(value)) return "";
   const safe = safeReportUrl(value);
-  return safe && /^https:\/\//i.test(safe) ? safe : "";
+  if (!safe || !/^https:\/\//i.test(safe)) return "";
+  try {
+    const host = new URL(safe).hostname.toLowerCase();
+    if (host.split(".").some((label) => label.startsWith("xn--"))) return "";
+    return safe;
+  } catch {
+    return "";
+  }
 }
 
 export function safeReportUrl(value) {

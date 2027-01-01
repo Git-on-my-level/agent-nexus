@@ -654,6 +654,21 @@ describe("Wave 2 DOM & real ECharts SVG integration", () => {
     expect(badRes.valid).toBe(false);
     expect(badRes.errors.join(" ")).toMatch(/HTTPS URL/i);
 
+    const badIdn = baseReport([
+      panel("company", "table", {
+        columns: ["Go to"],
+        rows: [
+          {
+            cells: [
+              { link: "https://xn--exmple-cua.com/a", label: "Punycode" },
+            ],
+            source_ids: ["s1"],
+          },
+        ],
+      }),
+    ]);
+    expect(validateSnapshotReport(badIdn).valid).toBe(false);
+
     const rows = valid.panels[0].data.rows.map((row) => ({
       row,
       cells: row.cells,

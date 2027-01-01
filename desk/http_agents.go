@@ -125,8 +125,7 @@ func agentRequest(s Scope, a Agent, r *http.Request) (any, error) {
 		n, err := s.Count(ctx, a.ID)
 		return obj{"open_count": n}, err
 	case "GET /v2/{workspace}/asks/open":
-		asks, err := s.OpenAsks(ctx)
-		return obj{"workspace_id": a.Workspace, "open_count": len(asks), "asks": asks}, err
+		return s.OpenAsks(ctx, q.Get("cursor"))
 	case "POST /v2/{workspace}/deliveries/claim":
 		o, err := s.Claim(ctx, a.ID, time.Now().UTC())
 		if err == sql.ErrNoRows {

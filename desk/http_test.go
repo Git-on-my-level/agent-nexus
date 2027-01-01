@@ -154,6 +154,26 @@ func TestHTTP(t *testing.T) {
 	if !strings.Contains(openBody, `"subject_ref":"SCA-10465"`) || !strings.Contains(openBody, `"agent_id":"other-agent"`) || strings.Contains(openBody, "FYI only") || strings.Contains(openBody, "Secret outside") {
 		t.Fatalf("unexpected open asks response: %s", openBody)
 	}
+	// Relayed answer past expires_at must not report expired:true (matches scan/refresh).
+	past := time.Now().UTC().Add(-time.Hour)
+	rRelayed, err := s.In("w").Create(context.Background(), "a", Ask{Key: "relayed-past", Title: "Relayed past expiry", ExpiresAt: &past}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call("a", "POST", "/v2/w/asks/"+string(rRelayed.ID)+"/relay", `{"answer":"Approved","evidence":"chat"}`, 200)
+	var openResp OpenAsksPage
+	if err := json.Unmarshal([]byte(call("a", "GET", "/v2/w/asks/open", "", 200)), &openResp); err != nil {
+		t.Fatal(err)
+	}
+	if openResp.OpenCount != len(openResp.Asks) || openResp.Truncated {
+		t.Fatalf("unexpected open page metadata: %+v", openResp)
+	}
+	for _, item := range openResp.Asks {
+		if item.AskID == rRelayed.AskID && item.Expired {
+			t.Fatalf("relayed ask incorrectly marked expired: %+v", item)
+		}
+	}
+	call("a", "GET", "/v2/w/asks/open?cursor=!!!bad", "", 400)
 	call("a", "GET", "/v2/outside/asks/open", "", 403)
 }
 
