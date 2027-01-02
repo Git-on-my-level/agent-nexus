@@ -16,6 +16,8 @@ type Scope interface {
 	Create(context.Context, AgentID, Ask, bool) (Receipt, error)
 	Apply(context.Context, ThreadID, Event) (Thread, error)
 	Get(context.Context, WorkspaceID, ThreadID) (Thread, error)
+	GetTail(context.Context, WorkspaceID, ThreadID, int, int64) (Thread, error)
+	Header(context.Context, WorkspaceID, ThreadID) (Thread, error)
 	Find(context.Context, AgentID, string) (Receipt, error)
 	Count(context.Context, AgentID) (int, error)
 	OpenAsks(context.Context, string) (OpenAsksPage, error)

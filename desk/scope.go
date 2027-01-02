@@ -245,53 +245,75 @@ func scan(row interface{ Scan(...any) error }, w WorkspaceID) (t Thread, err err
 	}
 	return
 }
+
+const (
+	defaultTimelineLimit = 100
+	maxTimelineLimit     = 500
+)
+
+func loadAnswers(ctx context.Context, tx *sql.Tx, w WorkspaceID, id ThreadID, detail bool, t *Thread) error {
+	rows, err := tx.QueryContext(ctx, "SELECT seq,data FROM desk_answers WHERE workspace_id=? AND thread_id=? ORDER BY seq", w, id)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var b []byte
+		var seq int64
+		if err = rows.Scan(&seq, &b); err != nil {
+			return err
+		}
+		var a Answer
+		if err = json.Unmarshal(b, &a); err != nil {
+			return err
+		}
+		if a.ProposalRevision == 0 {
+			a.ProposalRevision = 1
+		}
+		if detail {
+			if t.decisions == nil {
+				t.decisions = map[int64]Answer{}
+			}
+			t.decisions[seq] = a
+		}
+		if seq > t.answerFloor {
+			t.Answers = append(t.Answers, a)
+		}
+	}
+	return rows.Err()
+}
+
 func load(ctx context.Context, tx *sql.Tx, w WorkspaceID, id ThreadID, detail bool) (Thread, error) {
 	t, err := scan(tx.QueryRowContext(ctx, projection+"AND thread_id=?", w, id), w)
 	if err != nil {
 		return t, err
 	}
-	for _, table := range []string{"desk_answers", "desk_entries"} {
-		if !detail && table == "desk_entries" {
-			break
-		}
-		rows, err := tx.QueryContext(ctx, "SELECT seq,data FROM "+table+" WHERE workspace_id=? AND thread_id=? ORDER BY seq", w, id)
-		if err != nil {
+	if err := loadAnswers(ctx, tx, w, id, detail, &t); err != nil {
+		return t, err
+	}
+	if !detail {
+		return t, nil
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT seq,data FROM desk_entries WHERE workspace_id=? AND thread_id=? ORDER BY seq", w, id)
+	if err != nil {
+		return t, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var b []byte
+		var seq int64
+		if err = rows.Scan(&seq, &b); err != nil {
 			return t, err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var b []byte
-			var seq int64
-			if err = rows.Scan(&seq, &b); err != nil {
-				return t, err
-			}
-			if table == "desk_answers" {
-				var a Answer
-				err = json.Unmarshal(b, &a)
-				if a.ProposalRevision == 0 {
-					a.ProposalRevision = 1
-				}
-				if detail {
-					if t.decisions == nil {
-						t.decisions = map[int64]Answer{}
-					}
-					t.decisions[seq] = a
-				}
-				if seq > t.answerFloor {
-					t.Answers = append(t.Answers, a)
-				}
-			} else {
-				var e Entry
-				err = json.Unmarshal(b, &e)
-				t.Entries = append(t.Entries, e)
-			}
-			if err != nil {
-				return t, err
-			}
-		}
-		if err = rows.Err(); err != nil {
+		var e Entry
+		if err = json.Unmarshal(b, &e); err != nil {
 			return t, err
 		}
+		e.seq = seq
+		t.Entries = append(t.Entries, e)
+	}
+	if err = rows.Err(); err != nil {
+		return t, err
 	}
 	return t, nil
 }
@@ -310,6 +332,125 @@ func (s *scope) Get(ctx context.Context, w WorkspaceID, id ThreadID) (Thread, er
 	}
 	return t, err
 }
+func (s *scope) Header(ctx context.Context, w WorkspaceID, id ThreadID) (Thread, error) {
+	if !s.allows(w) {
+		return Thread{}, Forbidden
+	}
+	tx, err := s.db.reads.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return Thread{}, err
+	}
+	defer tx.Rollback()
+	t, err := scan(tx.QueryRowContext(ctx, projection+"AND thread_id=?", w, id), w)
+	if err == nil {
+		s.applySignal(&t)
+	}
+	return t, err
+}
+func (s *scope) GetTail(ctx context.Context, w WorkspaceID, id ThreadID, limit int, before int64) (Thread, error) {
+	if !s.allows(w) {
+		return Thread{}, Forbidden
+	}
+	if before < 0 {
+		return Thread{}, Invalid
+	}
+	if limit <= 0 {
+		limit = defaultTimelineLimit
+	} else if limit > maxTimelineLimit {
+		limit = maxTimelineLimit
+	}
+	tx, err := s.db.reads.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return Thread{}, err
+	}
+	defer tx.Rollback()
+	t, err := scan(tx.QueryRowContext(ctx, projection+"AND thread_id=?", w, id), w)
+	if err != nil {
+		return t, err
+	}
+	if err := loadAnswers(ctx, tx, w, id, true, &t); err != nil {
+		return t, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT seq,data FROM desk_entries
+ WHERE workspace_id=? AND thread_id=? AND (?=0 OR seq<?)
+ ORDER BY seq DESC LIMIT ?`, w, id, before, before, limit+1)
+	if err != nil {
+		return t, err
+	}
+	defer rows.Close()
+	var tail []Entry
+	for rows.Next() {
+		var b []byte
+		var seq int64
+		if err = rows.Scan(&seq, &b); err != nil {
+			return t, err
+		}
+		if len(tail) == limit {
+			t.entriesTruncated = true
+			break
+		}
+		var e Entry
+		if err = json.Unmarshal(b, &e); err != nil {
+			return t, err
+		}
+		e.seq = seq
+		tail = append(tail, e)
+	}
+	if err = rows.Err(); err != nil {
+		return t, err
+	}
+	rows.Close()
+	slices.Reverse(tail)
+	// Always keep the opening proposal entry (seq 1) on the initial tail page.
+	if before == 0 && (len(tail) == 0 || tail[0].seq != 1) {
+		var b []byte
+		var seq int64
+		if err := tx.QueryRowContext(ctx, "SELECT seq,data FROM desk_entries WHERE workspace_id=? AND thread_id=? AND seq=1", w, id).Scan(&seq, &b); err == nil {
+			var first Entry
+			if err = json.Unmarshal(b, &first); err != nil {
+				return t, err
+			}
+			first.seq = seq
+			tail = append([]Entry{first}, tail...)
+		} else if err != sql.ErrNoRows {
+			return t, err
+		}
+	}
+	t.Entries = tail
+	s.applySignal(&t)
+	return t, nil
+}
+func (s *scope) pollThread(ctx context.Context, w WorkspaceID, id ThreadID) (Thread, error) {
+	tx, err := s.db.reads.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return Thread{}, err
+	}
+	defer tx.Rollback()
+	t, err := scan(tx.QueryRowContext(ctx, projection+"AND thread_id=?", w, id), w)
+	if err != nil {
+		return t, err
+	}
+	if err := loadAnswers(ctx, tx, w, id, false, &t); err != nil {
+		return t, err
+	}
+	if t.ClosedAt == nil && t.Turn == "needs_agent" && t.followUpVersion > 0 {
+		var b []byte
+		var seq int64
+		err := tx.QueryRowContext(ctx, "SELECT seq,data FROM desk_entries WHERE workspace_id=? AND thread_id=? AND seq=?", w, id, t.followUpVersion).Scan(&seq, &b)
+		if err == nil {
+			var e Entry
+			if err = json.Unmarshal(b, &e); err != nil {
+				return t, err
+			}
+			e.seq = seq
+			t.Entries = []Entry{e}
+		} else if err != sql.ErrNoRows {
+			return t, err
+		}
+	}
+	s.applySignal(&t)
+	return t, nil
+}
 func (s *scope) Poll(ctx context.Context, a AgentID, ids []AskID, wait time.Duration) ([]Thread, error) {
 	if !s.agent() {
 		return nil, Forbidden
@@ -326,7 +467,7 @@ func (s *scope) Poll(ctx context.Context, a AgentID, ids []AskID, wait time.Dura
 		out := []Thread{}
 		ready := false
 		for _, id := range ids {
-			t, err := s.Get(ctx, s.w, ThreadID(id))
+			t, err := s.pollThread(ctx, s.w, ThreadID(id))
 			if err == sql.ErrNoRows {
 				continue
 			}

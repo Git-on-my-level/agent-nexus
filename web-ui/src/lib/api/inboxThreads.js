@@ -157,8 +157,9 @@ export function createInboxThreadsClient(options = {}) {
     list({ signal, ...query } = {}) {
       return request("GET", "/inbox/threads", { query, signal });
     },
-    get(id, { signal } = {}) {
-      return request("GET", thread(id), { signal });
+    get(id, { signal, entriesBefore } = {}) {
+      const query = entriesBefore ? { entries_before: entriesBefore } : undefined;
+      return request("GET", thread(id), { query, signal });
     },
     /** An ask's image as a Blob, read with the same credentials. */
     attachment(id, { signal } = {}) {

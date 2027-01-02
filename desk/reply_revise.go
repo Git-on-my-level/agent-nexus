@@ -107,26 +107,33 @@ func agentSend(s Scope, a Agent, r *http.Request) (any, error) {
 	return s.Apply(r.Context(), ThreadID(r.PathValue("id")), e)
 }
 
+const maxConflictEntries = 50
+
 type staleVersion struct {
-	current int64
-	entries []Entry
+	current   int64
+	entries   []Entry
+	truncated bool
 }
 
 func (*staleVersion) Error() string { return "conflict" }
 func (*staleVersion) Unwrap() error { return Conflict }
 func versionConflict(tx *sql.Tx, t Thread, version int64) error {
-	rows, err := tx.Query("SELECT data FROM desk_entries WHERE workspace_id=? AND thread_id=? AND seq>? ORDER BY seq", t.Workspace, t.ID, version)
+	rows, err := tx.Query("SELECT data FROM desk_entries WHERE workspace_id=? AND thread_id=? AND seq>? ORDER BY seq LIMIT ?", t.Workspace, t.ID, version, maxConflictEntries+1)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	stale := &staleVersion{t.Version, []Entry{}}
+	stale := &staleVersion{current: t.Version, entries: []Entry{}}
 	for rows.Next() {
 		var raw []byte
-		var e Entry
 		if err = rows.Scan(&raw); err != nil {
 			return err
 		}
+		if len(stale.entries) == maxConflictEntries {
+			stale.truncated = true
+			break
+		}
+		var e Entry
 		if err = json.Unmarshal(raw, &e); err != nil {
 			return err
 		}

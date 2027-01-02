@@ -4,9 +4,21 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
+
+func parseEntriesBefore(raw string) (int64, error) {
+	if raw == "" {
+		return 0, nil
+	}
+	v, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || v < 0 {
+		return 0, Invalid
+	}
+	return v, nil
+}
 
 func (h api) human(x Human, w WorkspaceID, r *http.Request) (any, error) {
 	ctx := r.Context()
@@ -96,7 +108,15 @@ func (h api) human(x Human, w WorkspaceID, r *http.Request) (any, error) {
 			return nil, err
 		}
 	}
-	t, err := s.Get(ctx, w, id)
+	var before int64
+	if r.Method == "GET" {
+		var err error
+		before, err = parseEntriesBefore(r.URL.Query().Get("entries_before"))
+		if err != nil {
+			return nil, err
+		}
+	}
+	t, err := s.GetTail(ctx, w, id, defaultTimelineLimit, before)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +128,11 @@ func detail(t Thread, roster []Agent) obj {
 	open := t.ClosedAt == nil && t.AskID != "" && best.Assurance != Direct
 	entries := []obj{}
 	for i, e := range t.Entries {
-		row := obj{"id": fmt.Sprintf("%s:%d", id, i), "created_at": e.At, "actor": e.Actor}
+		seq := e.seq
+		if seq == 0 {
+			seq = int64(i + 1)
+		}
+		row := obj{"id": fmt.Sprintf("%s:%d", id, seq-1), "created_at": e.At, "actor": e.Actor}
 		switch e.Kind {
 		case "create":
 			status := "open"
@@ -151,14 +175,14 @@ func detail(t Thread, roster []Agent) obj {
 			row["kind"] = "decision"
 			row["proposal_event_id"] = string(id) + ":0"
 			row["chosen_text"] = e.Body
-			ans := t.decisions[int64(i+1)]
+			ans := t.decisions[seq]
 			row["option_id"], row["comment"], row["proposal_revision"], row["response_text"] = ans.OptionID, ans.Comment, ans.ProposalRevision, ans.Text
 			if len(ans.ItemVerdicts) > 0 {
 				row["item_verdicts"] = ans.ItemVerdicts
 			}
 			row["outcome"] = e.Kind
 			row["assurance"] = map[string]string{"decide": "direct", "relay": "relayed", "witness": "witnessed"}[e.Kind]
-			row["can_correct"] = open && int64(i+1) > t.answerFloor && (e.Kind == "witness" || best.Assurance == Relayed)
+			row["can_correct"] = open && seq > t.answerFloor && (e.Kind == "witness" || best.Assurance == Relayed)
 		case "note", "revise":
 			row["kind"], row["body"] = e.Kind, e.Body
 		case "reply", "tell":
@@ -173,7 +197,11 @@ func detail(t Thread, roster []Agent) obj {
 		}
 		entries = append(entries, row)
 	}
-	return obj{"thread": summary(t), "agents": recipients([]Thread{t}, roster), "participants": []any{}, "summary_text": "", "resolved_at": t.ClosedAt, "resolved_by": nil, "child_threads": []any{}, "entries": entries}
+	out := obj{"thread": summary(t), "agents": recipients([]Thread{t}, roster), "participants": []any{}, "summary_text": "", "resolved_at": t.ClosedAt, "resolved_by": nil, "child_threads": []any{}, "entries": entries}
+	if t.entriesTruncated {
+		out["entries_truncated"] = true
+	}
+	return out
 }
 
 // Desk delivers through its durable outbox. The owner can receive a
