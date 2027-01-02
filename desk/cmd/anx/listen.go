@@ -19,6 +19,9 @@ type checkpoint struct {
 	Cursor int64          `json:"cursor"`
 	Day    string         `json:"day"`
 	Counts map[string]int `json:"counts"`
+	// Last event counted toward the daily limit. Its retries are free, so an
+	// outage in the handler cannot use up the limit and skip the event.
+	Counted int64 `json:"counted,omitempty"`
 }
 
 func (c checkpoint) save(name string) error {
@@ -119,16 +122,20 @@ func (c deskClient) listen(argv []string, out, errOut io.Writer) error {
 					state.Day = day
 					state.Counts = map[string]int{}
 				}
-				if state.Counts[event.Thread] >= cap {
+				retry := event.Seq == state.Counted
+				if !retry && state.Counts[event.Thread] >= cap {
 					fmt.Fprintf(errOut, "daily limit reached for thread %s, skipping event %d\n", event.Thread, event.Seq)
 				} else {
-					state.Counts[event.Thread]++
+					if !retry {
+						state.Counts[event.Thread]++
+						state.Counted = event.Seq
+					}
 					if command == "" {
 						if err := json.NewEncoder(out).Encode(raw); err != nil {
 							return err
 						}
 					} else {
-						// Count attempts before starting a child. A failed child leaves
+						// Save the count before starting a child. A failed child leaves
 						// the cursor on the preceding successfully processed event.
 						if err := state.save(file); err != nil {
 							return err

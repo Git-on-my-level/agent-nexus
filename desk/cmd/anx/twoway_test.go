@@ -106,3 +106,46 @@ func TestListenerCursorExecAndCap(t *testing.T) {
 		t.Fatal(err, string(raw), out.String(), errs.String())
 	}
 }
+
+// A handler that keeps failing, such as during an outage of whatever it calls,
+// must not use up the daily limit: the event would be skipped and the cursor
+// would move past a human answer that nobody handled.
+func TestListenerRetriesFailedEventPastCap(t *testing.T) {
+	dir := t.TempDir()
+	file, up := filepath.Join(dir, "state"), filepath.Join(dir, "up")
+	polls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("after") != "2" {
+			fmt.Fprint(w, `{}`)
+			return
+		}
+		// End the first listener after its failed attempt, so the second one
+		// has to recognize the retry from the saved state.
+		if polls++; polls == 2 {
+			fmt.Fprint(w, `{}`)
+			return
+		}
+		fmt.Fprint(w, `{"events":[{"seq":3,"thread_id":"t"},{"seq":4,"thread_id":"t"}],"next_cursor":4}`)
+	}))
+	defer srv.Close()
+	var out, errs bytes.Buffer
+	listen := func() {
+		t.Helper()
+		args := []string{"--url", srv.URL, "--token", "local-test", "listen", "--after", "2", "--cursor-file", file, "--exec", "test -e '" + up + "' && cat", "--max-per-thread-day", "1"}
+		if err := run(args, func(string) string { return "" }, strings.NewReader(""), &out, &errs); err == nil || err.Error() != "invalid events page" {
+			t.Fatal(err)
+		}
+	}
+	listen()
+	if out.Len() != 0 {
+		t.Fatal(out.String())
+	}
+	if err := os.WriteFile(up, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	listen()
+	// The retry runs; the next event on the thread is still over the limit.
+	if out.String() != `{"seq":3,"thread_id":"t"}` || !strings.Contains(errs.String(), "skipping event 4") || strings.Contains(errs.String(), "skipping event 3") {
+		t.Fatal(out.String(), errs.String())
+	}
+}
