@@ -61,6 +61,7 @@ func (s *scope) notify(head eventHead) {
 		h.seq = max(h.seq, int64(head))
 		s.heads[s.w] = h
 	}
+	s.revisions[s.w]++
 	close(s.changed)
 	s.changed = make(chan struct{})
 }
@@ -138,9 +139,7 @@ func (s *scope) Events(ctx context.Context, agent AgentID, after *int64, wait ti
 			return EventPage{}, err
 		}
 		// Subscribe before inspecting the head so commits cannot slip past the wait.
-		s.mu.RLock()
-		changed := s.changed
-		s.mu.RUnlock()
+		changed := s.Changed()
 		head, err := s.eventHead(ctx)
 		if err == nil {
 			err = s.signal(ctx, agent, *after >= head)

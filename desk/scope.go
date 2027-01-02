@@ -322,9 +322,7 @@ func (s *scope) Poll(ctx context.Context, a AgentID, ids []AskID, wait time.Dura
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for {
-		s.mu.Lock()
-		changed := s.changed
-		s.mu.Unlock()
+		changed := s.Changed()
 		out := []Thread{}
 		ready := false
 		for _, id := range ids {

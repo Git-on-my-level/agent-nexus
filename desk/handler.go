@@ -24,6 +24,7 @@ func Handler(s Store, a Authenticator) http.Handler {
 	}
 	h.routeAttachments(m)
 	m.HandleFunc("POST /account/inbox", h.handle)
+	m.HandleFunc("GET /v2/{workspace}/inbox/stream", h.inboxStream)
 	m.HandleFunc("GET /v2/{workspace}/inbox/threads", h.handle)
 	m.HandleFunc("GET /v2/{workspace}/inbox/threads/{id}", h.handle)
 	m.HandleFunc("POST /v2/{workspace}/inbox/threads/{id}/{action}", h.handle)

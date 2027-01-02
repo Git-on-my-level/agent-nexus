@@ -39,6 +39,7 @@ type SQLiteStore struct {
 	active    map[Agent]time.Time
 	mu        sync.RWMutex
 	changed   chan struct{}
+	revisions map[WorkspaceID]uint64 // thread commits since Open
 }
 
 func Open(path string) (*SQLiteStore, error) {
@@ -65,7 +66,7 @@ func Open(path string) (*SQLiteStore, error) {
 		db.Close()
 		return nil, err
 	}
-	s := &SQLiteStore{db: storeDB{db, db}, heads: make(map[WorkspaceID]cachedHead), active: make(map[Agent]time.Time), changed: make(chan struct{})}
+	s := &SQLiteStore{db: storeDB{db, db}, heads: make(map[WorkspaceID]cachedHead), active: make(map[Agent]time.Time), changed: make(chan struct{}), revisions: make(map[WorkspaceID]uint64)}
 	if err := s.write(context.Background(), func(tx *sql.Tx) error {
 		if err := migrateCounts(tx); err != nil {
 			return err
