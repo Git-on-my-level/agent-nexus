@@ -7,8 +7,27 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 )
+
+func uiHandler(uiDir string, api http.Handler) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("/v2/", api)
+	mux.Handle("/account/", api)
+	files := http.FileServer(http.Dir(uiDir))
+	index := func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, filepath.Join(uiDir, "index.html"))
+	}
+	mux.Handle("GET /{$}", files)
+	mux.Handle("GET /assets/", files)
+	mux.HandleFunc("GET /inbox", index)
+	mux.HandleFunc("GET /hosted/inbox", index)
+	mux.HandleFunc("GET /hosted/o/{org}/w/{workspace}/inbox/{thread}", index)
+	mux.HandleFunc("GET /dashboards/{workspace}/{slug}", index)
+	mux.HandleFunc("GET /hosted/dashboards/{workspace}/{slug}", index)
+	return mux
+}
 
 func main() {
 	db := flag.String("db", "desk.db", "SQLite path")
@@ -36,13 +55,7 @@ func main() {
 	auth := desk.Bearer{Store: s, Human: desk.Human{ID: "local", Workspaces: []desk.WorkspaceID{w}}, HumanToken: *human}
 	handler := desk.Handler(s, auth)
 	if *ui != "" {
-		mux := http.NewServeMux()
-		mux.Handle("/v2/", handler)
-		mux.Handle("/account/", handler)
-		files := http.FileServer(http.Dir(*ui))
-		mux.Handle("GET /{$}", files)
-		mux.Handle("GET /assets/", files)
-		handler = mux
+		handler = uiHandler(*ui, handler)
 	}
 	server := http.Server{Addr: *addr, Handler: handler, ReadTimeout: 15 * time.Second, WriteTimeout: 50 * time.Second, IdleTimeout: time.Minute}
 	log.Fatal(server.ListenAndServe())

@@ -9,8 +9,26 @@
   onMount(() => theme.start());
 
   const query = new URLSearchParams(location.search);
-  const slug = query.get("dashboard");
-  let workspace = $state(query.get("workspace") || "local");
+  const path = location.pathname;
+  const dashMatch = /^\/(?:hosted\/)?dashboards\/([^/]+)\/([^/]+)$/.exec(path);
+  const threadPathMatch =
+    /^\/hosted\/o\/[^/]+\/w\/([^/]+)\/inbox\/([^/]+)$/.exec(path);
+  const openParam = query.get("open") || "";
+  const openSlash = openParam.indexOf("/");
+  const openWorkspace = openSlash > 0 ? openParam.slice(0, openSlash) : "";
+  const initialThreadId =
+    (openSlash > 0 ? openParam.slice(openSlash + 1) : openParam) ||
+    (threadPathMatch ? decodeURIComponent(threadPathMatch[2]) : "");
+  const slug =
+    query.get("dashboard") ||
+    (dashMatch ? decodeURIComponent(dashMatch[2]) : "");
+  let workspace = $state(
+    query.get("workspace") ||
+      (dashMatch ? decodeURIComponent(dashMatch[1]) : "") ||
+      openWorkspace ||
+      (threadPathMatch ? decodeURIComponent(threadPathMatch[1]) : "") ||
+      "local",
+  );
   let token = $state("");
   let host = $state(null);
   let report = $state(null);
@@ -40,7 +58,7 @@
         await client.list();
         const bytes = new TextEncoder().encode(JSON.stringify([workspace, token]));
         const principalKey = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))).join("-");
-        host = { client, principalKey, resolveDashboardLink };
+        host = { client, principalKey, resolveDashboardLink, initialThreadId };
       }
       token = "";
     } catch {

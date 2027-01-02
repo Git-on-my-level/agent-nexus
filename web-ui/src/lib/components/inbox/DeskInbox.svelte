@@ -13,7 +13,7 @@
   import { createAttentionHost, navLinks } from "$lib/attentionHost.js";
   import { decisionNote } from "$lib/decisionDraftNote.svelte.js";
   import { decisionOptions } from "$lib/inboxDecisionModel.js";
-  import { MAILBOX_META, openProposal } from "$lib/inboxThreadModel.js";
+  import { MAILBOX_META, openProposal, rowKey } from "$lib/inboxThreadModel.js";
   import { inboxShortcut } from "$lib/inboxThreadShortcuts.js";
   import { theme } from "$lib/stores/theme.svelte.js";
   import { setInboxContext } from "./inboxContext.js";
@@ -207,7 +207,9 @@
     window.addEventListener("online", recover);
     void store.refresh().then(() => {
       if (store.disposed) return;
-      if (!ui.mobile && !store.selectedKey && store.liveRows[0])
+      if (host.initialThreadId && !store.selectedKey) {
+        store.select(rowKey("desk", host.initialThreadId), { push: false });
+      } else if (!ui.mobile && !store.selectedKey && store.liveRows[0])
         store.select(store.liveRows[0].key);
       void recover();
     });
