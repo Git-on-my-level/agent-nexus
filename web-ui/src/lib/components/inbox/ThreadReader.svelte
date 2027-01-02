@@ -136,7 +136,7 @@
 
   export function focusAnswer(options) {
     const option = scroller?.querySelector(
-      '.decision-options [role="radio"]:not(:disabled)',
+      ':is(.decision-options, .ask-checklist) [role="radio"]:not(:disabled)',
     );
     (option ?? composerInput)?.focus(options);
   }

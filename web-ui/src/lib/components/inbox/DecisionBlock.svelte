@@ -1,6 +1,8 @@
 <script>
   import AskVisuals from "./AskVisuals.svelte";
   import Assurance from "./Assurance.svelte";
+  import AskAttachments from "./AskAttachments.svelte";
+  import AskChecklist from "./AskChecklist.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import MarkdownRenderer from "$lib/components/MarkdownRenderer.svelte";
   import HostTag from "$lib/components/page/HostTag.svelte";
@@ -88,6 +90,7 @@
   const workspaceKey = $derived(splitRowKey(rowKey).workspaceKey);
   const superseded = $derived(Boolean(entry.superseded_by));
   const options = $derived(decisionOptions(entry));
+  const choices = $derived(options.length || (entry.items?.length ?? 0));
   const paths = $derived(otherPaths(entry, options));
   const facts = $derived(LoopFactsCard ? loopFacts(entry) : []);
   const core = $derived(isCoreAction(entry));
@@ -261,6 +264,7 @@
     {#if Array.isArray(entry.visuals) && entry.visuals.length}
       <AskVisuals visuals={entry.visuals} {now} />
     {/if}
+    <AskAttachments {entry} {rowKey} />
     {#if facts.length}
       <div class="loop-facts" data-loop-facts>
         {#each facts as fact (fact.ref || fact.title)}
@@ -283,7 +287,7 @@
         <Icon name="check" /><span>Executed directly — moves to Done</span>
       </p>
     {/if}
-    {#if followThrough && options.length}
+    {#if followThrough && choices}
       <p
         class={["decision-follow-through", { "is-warn": followThrough.tone === "warn" }]}
         role="note"
@@ -313,6 +317,9 @@
           >Expires {upcomingLabel(Date.parse(expiry.at), now)}</span
         >
       </p>
+    {/if}
+    {#if entry.items?.length > 0}
+      <AskChecklist {entry} {rowKey} {open} {decision} {note} />
     {/if}
     {#if options.length}
       <div
@@ -379,7 +386,7 @@
         {/each}
       </div>
     {/if}
-    {#if open && options.length && draftText}
+    {#if open && choices && draftText}
       <p
         class={["decision-draft", { "is-detached": draftDetached }]}
         data-decision-draft={draftDetached ? "detached" : "attached"}

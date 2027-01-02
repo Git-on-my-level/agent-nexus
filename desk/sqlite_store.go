@@ -61,7 +61,7 @@ func Open(path string) (*SQLiteStore, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err = db.Exec(schema); err != nil {
+	if _, err = db.Exec(schema + attachmentSchema); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -177,6 +177,9 @@ func (s *scope) Create(ctx context.Context, id AgentID, q Ask, tell bool) (r Rec
 		if err == nil {
 			return nil
 		}
+		if err = checkExtras(tx, s.w, q, tell); err != nil {
+			return err
+		}
 		now := time.Now().UTC()
 		if !tell {
 			if err = intake(tx, Agent{id, s.w}, &q, now); err != nil {
@@ -268,6 +271,9 @@ func (s *scope) Apply(ctx context.Context, id ThreadID, e Event) (out Thread, er
 				if e.revision != nil {
 					e.Ask = e.revision.merge(t.Ask)
 				}
+				if err = checkExtras(tx, s.w, e.Ask, false); err != nil {
+					return err
+				}
 				if err = intake(tx, e.Actor.(Agent), &e.Ask, e.At); err != nil {
 					if errors.As(err, &rejection) {
 						return nil
@@ -308,6 +314,9 @@ func checkRequest(tx *sql.Tx, r Receipt, e Event, record bool) (bool, error) {
 		actor = string(e.Actor.(Human).ID)
 		if e.requestBody == nil && (e.OptionID != "" || e.Comment != "" || e.ProposalRevision != 0 || e.ReturnAfterSeconds != nil) {
 			data = append(data, e.OptionID, e.Comment, e.ProposalRevision, e.ReturnAfterSeconds)
+		}
+		if e.requestBody == nil && e.ItemVerdicts != nil {
+			data = append(data, e.ItemVerdicts)
 		}
 	}
 	hash := sha256.Sum256(pack(data))

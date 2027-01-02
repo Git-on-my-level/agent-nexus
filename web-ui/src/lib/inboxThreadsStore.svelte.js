@@ -69,6 +69,8 @@ export class InboxThreadsStore {
   /** proposal id -> option index, while a pick is held or sending. */
   picks = $state({});
   justPicked = $state("");
+  /** Checklist verdicts not sent yet, by proposal and revision. */
+  itemVerdicts = $state({});
   /** Proposal id whose hand-off picker is open (keyboard pick of a hand-off). */
   handoffAsk = $state("");
 
@@ -282,6 +284,7 @@ export class InboxThreadsStore {
       this.drafts =
       this.toOverride =
       this.picks =
+      this.itemVerdicts =
         {};
     this.ghost = this.banner = this.toast = this.zeroNote = null;
     this.#denials.clear();

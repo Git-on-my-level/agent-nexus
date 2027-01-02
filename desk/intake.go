@@ -46,7 +46,7 @@ func (q *Ask) normalize() {
 }
 
 func (q Ask) valid() bool {
-	if len(q.Evidence) > 12 || len(q.RequestState) > 4096 || q.RequestState != nil && !json.Valid(q.RequestState) || !validate.Webhook(q.Webhook) || reviewlinks.ValidateLinks(reviewlinks.Objects(q.Links)) != nil {
+	if len(q.Evidence) > 12 || len(q.RequestState) > 4096 || q.RequestState != nil && !json.Valid(q.RequestState) || !validate.Webhook(q.Webhook) || reviewlinks.ValidateLinks(reviewlinks.Objects(q.Links)) != nil || len(q.extras()) > 0 {
 		return false
 	}
 	ids := map[string]bool{}

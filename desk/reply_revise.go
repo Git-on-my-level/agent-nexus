@@ -24,9 +24,11 @@ type revision struct {
 	SupportsReplies *bool           `json:"supports_replies"`
 	Evidence        *[]EvidenceItem `json:"evidence"`
 	Links           *[]ReviewLink   `json:"review_links"`
-	// Omitted from the request fingerprint when absent, as in Ask.
+	// Omit unset fields so retries hashed by an earlier version still match.
 	DashboardLinks *[]DashboardLink   `json:"dashboard_links,omitempty"`
 	Visuals        *[]json.RawMessage `json:"visuals,omitempty"`
+	Attachments    *[]AttachmentRef   `json:"attachments,omitempty"`
+	Items          *[]ChecklistItem   `json:"items,omitempty"`
 }
 
 func assign[T any](dst *T, src *T) {
@@ -51,6 +53,8 @@ func (r revision) merge(q Ask) Ask {
 	assign(&q.Links, r.Links)
 	assign(&q.DashboardLinks, r.DashboardLinks)
 	assign(&q.Visuals, r.Visuals)
+	assign(&q.Attachments, r.Attachments)
+	assign(&q.Items, r.Items)
 	if r.ExpiresAt != nil {
 		q.ExpiresAt = nil
 		json.Unmarshal(r.ExpiresAt, &q.ExpiresAt)

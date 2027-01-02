@@ -2,6 +2,9 @@
 
 - desk/cmd/anx-desk runs the server. desk/cmd/anx is the Desk request client.
 - desk/handler.go registers HTTP routes. desk/transition.go applies events.
+- desk/attachments.go stores PNG, JPEG and WebP images (4 MiB each, six per ask) in
+  SQLite. desk/http_attachments.go serves them to one workspace.
+- desk/checklist.go validates ask items and requires one verdict for each.
 - desk/dashboard.go stores one snapshot per workspace and slug.
   desk/dashboard_history.go keeps its latest 20 generations.
 - desk/visuals.go checks the dashboard links and panels attached to asks.
