@@ -90,8 +90,8 @@ func (v *validator) tableCell(raw any, path string) {
 		if !ok {
 			return
 		}
-		if !safeHTTPSURL(cell["link"]) {
-			v.add(path+".link", "must be an absolute HTTPS URL without credentials and with an ASCII hostname")
+		if !safeCellLink(cell["link"]) {
+			v.add(path+".link", "must be an absolute HTTPS URL without credentials and with an ASCII hostname, or a same-origin ANX inbox or dashboard path")
 		}
 		v.text(cell["label"], path+".label", 80, false)
 	}

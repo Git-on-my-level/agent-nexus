@@ -60,8 +60,11 @@ func Transition(t Thread, e Event) (Thread, []Effect, error) {
 			return t, nil, Forbidden
 		}
 		q.normalize()
-		if !q.valid() || (kind == "tell" && strings.TrimSpace(q.Title) == "") {
+		if kind == "tell" && strings.TrimSpace(q.Title) == "" {
 			return t, nil, Invalid
+		}
+		if err := q.check(); err != nil {
+			return t, nil, err
 		}
 		if kind == "create" && !e.validated {
 			if f := q.findings(); len(f) > 0 {
@@ -87,8 +90,8 @@ func Transition(t Thread, e Event) (Thread, []Effect, error) {
 		}
 		q := e.Ask
 		q.normalize()
-		if !q.valid() {
-			return t, nil, Invalid
+		if err := q.check(); err != nil {
+			return t, nil, err
 		}
 		if !e.validated {
 			if f := q.findings(); len(f) > 0 {

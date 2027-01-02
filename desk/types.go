@@ -69,8 +69,12 @@ type Ask struct {
 	Options         []Option        `json:"options"`
 	Links           []ReviewLink    `json:"review_links"`
 	Webhook         string          `json:"webhook_url,omitempty"`
-	Attachments     []AttachmentRef `json:"attachments,omitempty"`
-	Items           []ChecklistItem `json:"items,omitempty"`
+	// Omit optional rich fields when empty so request hashes stored before they
+	// existed still match a retry.
+	DashboardLinks []DashboardLink   `json:"dashboard_links,omitempty"`
+	Visuals        []json.RawMessage `json:"visuals,omitempty"`
+	Attachments    []AttachmentRef   `json:"attachments,omitempty"`
+	Items          []ChecklistItem   `json:"items,omitempty"`
 }
 type Answer struct {
 	OptionID         string    `json:"option_id,omitempty"`

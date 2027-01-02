@@ -27,6 +27,7 @@ type Scope interface {
 	Put(context.Context, DashboardSnapshot) error
 	DeleteDashboard(context.Context, string) (bool, error)
 	Dashboards(context.Context, string) ([]DashboardSnapshot, error)
+	DashboardHistory(context.Context, string, int) ([]DashboardSnapshot, error)
 	PutAttachment(context.Context, Agent, []byte) (Attachment, error)
 	GetAttachment(context.Context, WorkspaceID, string) (Attachment, error)
 }

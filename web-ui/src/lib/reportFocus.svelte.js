@@ -76,6 +76,10 @@ export function createReportFocus() {
         pinnedEntity = target;
       }
     },
+    pinEntity(entity) {
+      hoveredEntity = "";
+      pinnedEntity = normalizeEntity(entity);
+    },
     clearPinEntity() {
       pinnedEntity = "";
       hoveredEntity = "";

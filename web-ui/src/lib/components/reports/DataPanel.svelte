@@ -16,6 +16,7 @@
     sparklineGeometry,
   } from "$lib/reportTable.js";
   import { isUnavailableValue, metricValue } from "$lib/unavailableValue.js";
+  import { internalLinkAttributes } from "$lib/internalLinks.js";
   import { safeHttpsReportUrl } from "$lib/visualReports.js";
   import { scrollEdges } from "$lib/actions/scrollEdges.js";
   import UnavailableValue from "../UnavailableValue.svelte";
@@ -80,16 +81,13 @@
     );
   }
 
-  function isLinkCell(cell) {
-    return (
-      cell !== null &&
-      typeof cell === "object" &&
-      !Array.isArray(cell) &&
-      typeof cell.link === "string" &&
-      typeof cell.label === "string" &&
-      Boolean(cell.label.trim()) &&
-      Boolean(safeHttpsReportUrl(cell.link))
-    );
+  /** Anchor attributes of a link cell, or null for any other cell. */
+  function linkAttributes(cell) {
+    if (typeof cell?.label !== "string" || !cell.label.trim()) return null;
+    const internal = internalLinkAttributes(cell.link);
+    if (internal) return internal;
+    const href = safeHttpsReportUrl(cell.link);
+    return href && { href, target: "_blank", rel: "noopener noreferrer" };
   }
 
   function meterPercent(value) {
@@ -366,6 +364,7 @@
                 }}
               >
                 {#each item.cells as cell}
+                  {@const link = linkAttributes(cell)}
                   <td>
                     {#if isMeterCell(cell)}
                       {@render meter(cell, meterPercent(cell.meter))}
@@ -375,13 +374,8 @@
                       >
                     {:else if isSparkCell(cell)}
                       {@render spark(cell)}
-                    {:else if isLinkCell(cell)}
-                      <a
-                        class="cell-link"
-                        href={safeHttpsReportUrl(cell.link)}
-                        target="_blank"
-                        rel="noopener noreferrer">{cell.label}</a
-                      >
+                    {:else if link}
+                      <a class="cell-link" {...link}>{cell.label}</a>
                     {:else}
                       {cell ?? "—"}
                     {/if}

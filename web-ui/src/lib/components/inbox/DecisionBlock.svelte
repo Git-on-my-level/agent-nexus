@@ -1,4 +1,5 @@
 <script>
+  import AskVisuals from "./AskVisuals.svelte";
   import Assurance from "./Assurance.svelte";
   import AskAttachments from "./AskAttachments.svelte";
   import AskChecklist from "./AskChecklist.svelte";
@@ -260,6 +261,9 @@
       {organizationSlug}
       {workspaceSlug}
     />
+    {#if Array.isArray(entry.visuals) && entry.visuals.length}
+      <AskVisuals visuals={entry.visuals} {now} />
+    {/if}
     <AskAttachments {entry} {rowKey} />
     {#if facts.length}
       <div class="loop-facts" data-loop-facts>
@@ -271,7 +275,13 @@
         {/each}
       </div>
     {/if}
-    <DecisionLinks {entry} {refHref} skip={facts.map((f) => f.ref)} />
+    <DecisionLinks
+      {entry}
+      {refHref}
+      skip={facts.map((f) => f.ref)}
+      dashboardHref={links.dashboard}
+      workspace={store.rowByKey(rowKey)?.workspace_id ?? workspaceKey}
+    />
     {#if open && core && options.length}
       <p class="decision-core-hint" data-core-action-hint>
         <Icon name="check" /><span>Executed directly — moves to Done</span>

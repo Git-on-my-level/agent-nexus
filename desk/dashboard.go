@@ -3,6 +3,7 @@ package desk
 import (
 	"agent-nexus-visualreport"
 	"context"
+	"database/sql"
 	"regexp"
 	"time"
 )
@@ -26,7 +27,12 @@ func (s *scope) Put(ctx context.Context, d DashboardSnapshot) error {
 		}
 		return &ValidationError{Details: details}
 	}
-	return checked(s.db.ExecContext(ctx, `INSERT INTO desk_dashboards VALUES(?,?,?,?,?,?) ON CONFLICT(workspace_id,slug) DO UPDATE SET generation=excluded.generation,valid_until=excluded.valid_until,observed_at=excluded.observed_at,report=excluded.report WHERE excluded.generation>generation`, s.w, d.Slug, d.Generation, d.ValidUntil.Format(time.RFC3339Nano), d.ObservedAt.Format(time.RFC3339Nano), []byte(d.Report)))
+	return s.write(ctx, func(tx *sql.Tx) error {
+		if err := checked(tx.Exec(`INSERT INTO desk_dashboards VALUES(?,?,?,?,?,?) ON CONFLICT(workspace_id,slug) DO UPDATE SET generation=excluded.generation,valid_until=excluded.valid_until,observed_at=excluded.observed_at,report=excluded.report WHERE excluded.generation>generation`, s.w, d.Slug, d.Generation, d.ValidUntil.Format(time.RFC3339Nano), d.ObservedAt.Format(time.RFC3339Nano), []byte(d.Report))); err != nil {
+			return err
+		}
+		return recordDashboard(tx, s.w, d)
+	})
 }
 func (s *scope) DeleteDashboard(ctx context.Context, name string) (bool, error) {
 	if !s.agent() {
@@ -35,12 +41,19 @@ func (s *scope) DeleteDashboard(ctx context.Context, name string) (bool, error) 
 	if !slug.MatchString(name) {
 		return false, &ValidationError{Details: []string{"slug: must match ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"}}
 	}
-	res, err := s.db.ExecContext(ctx, `DELETE FROM desk_dashboards WHERE workspace_id=? AND slug=?`, s.w, name)
-	if err != nil {
-		return false, err
-	}
-	n, err := res.RowsAffected()
-	return n > 0, err
+	var n int64
+	err := s.write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.Exec("DELETE FROM dashboard_history WHERE workspace=? AND slug=?", s.w, name); err != nil {
+			return err
+		}
+		res, err := tx.Exec(`DELETE FROM desk_dashboards WHERE workspace_id=? AND slug=?`, s.w, name)
+		if err != nil {
+			return err
+		}
+		n, err = res.RowsAffected()
+		return err
+	})
+	return err == nil && n > 0, err
 }
 func (s *scope) Dashboards(ctx context.Context, name string) ([]DashboardSnapshot, error) {
 	if !s.allows(s.w) || s.human && name == "" {
@@ -56,12 +69,15 @@ func (s *scope) Dashboards(ctx context.Context, name string) ([]DashboardSnapsho
 	if err != nil {
 		return nil, err
 	}
+	return scanDashboards(rows)
+}
+func scanDashboards(rows *sql.Rows) ([]DashboardSnapshot, error) {
 	defer rows.Close()
 	out := []DashboardSnapshot{}
 	for rows.Next() {
 		var d DashboardSnapshot
 		var until, at string
-		if err = rows.Scan(&d.Slug, &d.Generation, &until, &at, &d.Report); err != nil {
+		if err := rows.Scan(&d.Slug, &d.Generation, &until, &at, &d.Report); err != nil {
 			return nil, err
 		}
 		d.ValidUntil, _ = time.Parse(time.RFC3339Nano, until)

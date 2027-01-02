@@ -27,6 +27,8 @@ func main() {
 
 const usage = `anx [flags] command arguments
   ask TITLE [BODY]       or ask - for JSON on stdin
+      [--dashboard SLUG[:LABEL]]...  link dashboards
+      [--visuals FILE]   embed report panels from a JSON array
       [--image PATH[:CAPTION] [--image-role before|after|screen]]...
   tell TITLE [BODY]      or tell - for JSON on stdin
   relay ASK ANSWER EVIDENCE
@@ -108,6 +110,13 @@ func run(argv []string, getenv func(string) string, stdin io.Reader, stdout, std
 			return client.mcp(stdin, stdout)
 		case "events", "listen":
 			return client.listen(args, stdout, stderr)
+		}
+	}
+	var attached askAttachments
+	if len(args) > 0 && args[0] == "ask" {
+		var err error
+		if args, err = attached.parse(args); err != nil {
+			return err
 		}
 	}
 	if len(args) < 2 {
@@ -209,6 +218,9 @@ func run(argv []string, getenv func(string) string, stdin io.Reader, stdout, std
 		} else {
 			payload["title"] = id
 			payload["body"] = optional()
+		}
+		if err := attached.add(payload); err != nil {
+			return err
 		}
 		if err := client.attach(payload, images); err != nil {
 			return err

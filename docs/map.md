@@ -6,6 +6,9 @@
   SQLite. desk/http_attachments.go serves them to one workspace.
 - desk/checklist.go validates ask items and requires one verdict for each.
 - desk/dashboard.go stores one snapshot per workspace and slug.
+  desk/dashboard_history.go keeps its latest 20 generations.
+- desk/visuals.go checks the dashboard links and panels attached to asks.
+- contracts/visualreport/diff.go compares two snapshots.
 - contracts/askrules and contracts/reviewlinks validate questions and evidence.
 - contracts/safehttp and contracts/visualreport validate destinations and reports.
 - web-ui/src/App.svelte connects the inbox and snapshot viewer.

@@ -13,7 +13,9 @@ const KEY = INBOX_CONTEXT_KEY;
  *   openMenu   (kind, anchor, data?) => void
  *   closeMenu  (restoreFocus?) => void
  *   links      { watch, initiatives, docs, agents, access, settings,
- *                preferences, subject(ref, workspaceKey) } hrefs, and an
+ *                preferences, subject(ref, workspaceKey) } hrefs, an
+ *                optional dashboard({ workspace, slug, panel_id, entity,
+ *                label }) => href replacing /hosted/dashboards/..., and an
  *                optional workspaceWaitCopy(workspaceKey) => string shown
  *                while a cached workspace is slow to answer a thread read
  *   me         { name, initials, secondary? }
