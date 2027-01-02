@@ -3,7 +3,10 @@ package desk
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"maps"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -99,4 +102,144 @@ func TestMailboxCounts(t *testing.T) {
 			t.Fatal(i, got, err)
 		}
 	}
+}
+
+func TestMailboxBranchesIndexAndCounts(t *testing.T) {
+	s := setup(t)
+	ctx := context.Background()
+	a := s.In("w")
+	h := s.ForHuman("h", []WorkspaceID{"w"})
+
+	// Create one older inbox thread first.
+	oldInbox, err := a.Create(ctx, "a", Ask{Key: "old-inbox", Title: "Old inbox ask"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Seed 1,000 newer done threads in one fast batch + one snoozed thread.
+	now := time.Now().UTC()
+	oldAt := now.Add(-24 * time.Hour).UnixNano()
+	if _, err := s.db.ExecContext(ctx, "UPDATE desk_threads SET last_activity_at=? WHERE workspace_id='w' AND thread_id=?", oldAt, oldInbox.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.WriteTx(ctx, func(tx *sql.Tx) error {
+		askBlob := pack(Ask{Key: "done", Title: "Done"})
+		lastBlob := pack(Entry{Kind: "resolve", Body: "done", At: now})
+		for i := range 1000 {
+			tid := fmt.Sprintf("done-%04d", i)
+			at := now.Add(time.Duration(i) * time.Microsecond).UnixNano()
+			if _, err := tx.Exec(`INSERT INTO desk_asks VALUES('w',?,?,?,zeroblob(32),?,0)`, tid, "a", tid, askBlob); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`INSERT INTO desk_threads(workspace_id,thread_id,agent_id,version,turn,closed_at,snoozed_until,last_activity_at,last) VALUES('w',?,'a',1,'needs_agent',?,NULL,?,?)`, tid, at, at, lastBlob); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	snoozed, err := a.Create(ctx, "a", Ask{Key: "snoozed-1", Title: "Snoozed"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Apply(ctx, snoozed.ID, Event{Kind: "snooze", Until: now.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.rebuildCounts(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	page, err := h.List(ctx, "inbox", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Threads) != 1 || page.Threads[0].ID != oldInbox.ID {
+		t.Fatalf("expected old inbox thread %s, got %+v", oldInbox.ID, page.Threads)
+	}
+
+	// Verify EXPLAIN QUERY PLAN uses SEARCH and never SCAN desk_threads.
+	rows, err := s.ReadDB().QueryContext(ctx, `EXPLAIN QUERY PLAN
+		SELECT t.last_activity_at,t.thread_id FROM desk_threads t JOIN desk_asks q USING(workspace_id,thread_id)
+		WHERE t.workspace_id=? AND t.closed_at IS NULL AND t.turn='needs_human' AND coalesce(t.snoozed_until,0)<=? AND q.tell=0
+		ORDER BY t.last_activity_at DESC,t.thread_id LIMIT 51`, "w", now.UnixNano())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var details []string
+	for rows.Next() {
+		var id, parent, notused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &notused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		details = append(details, detail)
+	}
+	plan := strings.Join(details, " | ")
+	if !strings.Contains(plan, "SEARCH") || strings.Contains(plan, "SCAN desk_threads") || strings.Contains(plan, "SCAN t ") {
+		t.Fatalf("expected indexed SEARCH without SCAN desk_threads, got: %s", plan)
+	}
+
+	perWS, err := s.MailboxCounts(ctx, []WorkspaceID{"w"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, box := range []Mailbox{"inbox", "waiting", "snoozed", "done", "fyi"} {
+		if perWS["w"][box] != page.Counts[box] {
+			t.Fatalf("MailboxCounts[%s]=%d want %d", box, perWS["w"][box], page.Counts[box])
+		}
+	}
+	openPage, err := a.OpenAsks(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantOpen := page.Counts["inbox"] + page.Counts["waiting"] + page.Counts["snoozed"]
+	if openPage.OpenCount != wantOpen {
+		t.Fatalf("OpenAsks.OpenCount=%d want %d", openPage.OpenCount, wantOpen)
+	}
+}
+
+func TestRebuildCountsMatchesCorruptRepairAndLetsWritesCommit(t *testing.T) {
+	s := setup(t)
+	ctx := context.Background()
+	a := s.In("w")
+	h := s.ForHuman("h", []WorkspaceID{"w"})
+	var target ThreadID
+	for i := range 200 {
+		r, err := a.Create(ctx, "a", Ask{Key: fmt.Sprintf("rc-%d", i), Title: "Rebuild"}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			target = r.ID
+		}
+	}
+	if _, err := s.db.Exec("UPDATE desk_counts SET n=777 WHERE workspace_id='w'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.rebuildCounts(ctx); err != nil {
+		t.Fatal(err)
+	}
+	checkCounts(t, s)
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	errCh := make(chan error, 2)
+	go func() {
+		defer wg.Done()
+		errCh <- s.rebuildCounts(ctx)
+	}()
+	go func() {
+		defer wg.Done()
+		_, err := h.Apply(ctx, target, Event{Kind: "snooze", Until: time.Now().Add(time.Hour)})
+		errCh <- err
+	}()
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkCounts(t, s)
 }
