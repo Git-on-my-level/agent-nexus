@@ -42,6 +42,18 @@ type SQLiteStore struct {
 	revisions map[WorkspaceID]uint64 // thread commits since Open
 }
 
+func migrateWebhookSecret(tx *sql.Tx) error {
+	r, err := tx.Exec("INSERT OR IGNORE INTO desk_migrations VALUES ('webhook-secret')")
+	if err != nil {
+		return err
+	}
+	if n, err := r.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	_, err = tx.Exec("ALTER TABLE desk_agents ADD COLUMN webhook_secret BLOB NOT NULL DEFAULT x''")
+	return err
+}
+
 func Open(path string) (*SQLiteStore, error) {
 	// Reserve the writer before reading a snapshot. Upgrading a deferred
 	// transaction after another handle commits bypasses SQLite's busy timeout.
@@ -72,6 +84,9 @@ func Open(path string) (*SQLiteStore, error) {
 			return err
 		}
 		if err := migrateDashboardHistory(tx); err != nil {
+			return err
+		}
+		if err := migrateWebhookSecret(tx); err != nil {
 			return err
 		}
 		_, err := tx.Exec("CREATE INDEX IF NOT EXISTS workspace_cursor ON desk_outbox(workspace_id,seq)")

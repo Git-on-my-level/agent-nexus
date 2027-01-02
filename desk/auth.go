@@ -37,7 +37,7 @@ func (s *SQLiteStore) Register(ctx context.Context, a Agent, token string) error
 		return Invalid
 	}
 	hash := sha256.Sum256([]byte(token))
-	_, err := s.db.ExecContext(ctx, "INSERT INTO desk_agents(workspace_id,agent_id,token_hash) VALUES(?,?,?) ON CONFLICT(workspace_id,agent_id) DO UPDATE SET lenient_intake=CASE WHEN token_hash=excluded.token_hash THEN lenient_intake ELSE 0 END,token_hash=excluded.token_hash", a.Workspace, a.ID, hash[:])
+	_, err := s.db.ExecContext(ctx, "INSERT INTO desk_agents(workspace_id,agent_id,token_hash) VALUES(?,?,?) ON CONFLICT(workspace_id,agent_id) DO UPDATE SET lenient_intake=CASE WHEN token_hash=excluded.token_hash THEN lenient_intake ELSE 0 END,webhook_secret=CASE WHEN token_hash=excluded.token_hash THEN webhook_secret ELSE x'' END,token_hash=excluded.token_hash", a.Workspace, a.ID, hash[:])
 	return err
 }
 func (b Bearer) Principal(r *http.Request) (Principal, error) {

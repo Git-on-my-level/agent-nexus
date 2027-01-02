@@ -59,8 +59,38 @@ func TestV20Upgrade(t *testing.T) {
 		if err != nil || len(page.Events) != 1 || page.Events[0].Seq != 2 || page.Events[0].Version != 2 || page.Events[0].Answer.Text != "yes" || page.Events[0].ProposalRevision != 1 {
 			t.Fatal(page, err)
 		}
+		var secret []byte
+		if err := s.db.QueryRowContext(ctx, "SELECT webhook_secret FROM desk_agents WHERE workspace_id='w' AND agent_id='a'").Scan(&secret); err != nil || len(secret) != 0 {
+			t.Fatalf("expected empty webhook_secret after upgrade, got %x err=%v", secret, err)
+		}
 		if err = s.Close(); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestRegisterResetsWebhookSecretOnRotation(t *testing.T) {
+	ctx := context.Background()
+	s := setup(t)
+	a := Agent{Workspace: "w", ID: "rot"}
+	if err := s.Register(ctx, a, "tok-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, "UPDATE desk_agents SET webhook_secret=? WHERE workspace_id=? AND agent_id=?", []byte("sealed"), a.Workspace, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	// Same token preserves the sealed secret; a new token clears it.
+	if err := s.Register(ctx, a, "tok-1"); err != nil {
+		t.Fatal(err)
+	}
+	var got []byte
+	if err := s.db.QueryRowContext(ctx, "SELECT webhook_secret FROM desk_agents WHERE workspace_id=? AND agent_id=?", a.Workspace, a.ID).Scan(&got); err != nil || string(got) != "sealed" {
+		t.Fatalf("same-token Register clobbered webhook_secret: %q err=%v", got, err)
+	}
+	if err := s.Register(ctx, a, "tok-2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.QueryRowContext(ctx, "SELECT webhook_secret FROM desk_agents WHERE workspace_id=? AND agent_id=?", a.Workspace, a.ID).Scan(&got); err != nil || len(got) != 0 {
+		t.Fatalf("rotated Register did not clear webhook_secret: %x err=%v", got, err)
 	}
 }
