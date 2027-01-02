@@ -2,6 +2,8 @@
 
 - desk/cmd/anx-desk runs the server. desk/cmd/anx is the Desk request client.
 - desk/handler.go registers HTTP routes. desk/transition.go applies events.
+- desk/stream.go sends GET /v2/{workspace}/inbox/stream, server-sent events that tell
+  a human client to refresh. Hosts can reuse ServeInboxStream for many workspaces.
 - desk/attachments.go stores PNG, JPEG and WebP images (4 MiB each, six per ask) in
   SQLite. desk/http_attachments.go serves them to one workspace.
 - desk/checklist.go validates ask items and requires one verdict for each.

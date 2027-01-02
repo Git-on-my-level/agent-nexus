@@ -73,5 +73,5 @@ func dashboardHistoryRequest(s Scope, r *http.Request) (any, error) {
 	if len(rows) == 0 {
 		return nil, sql.ErrNoRows
 	}
-	return obj{"slug": name, "history": rows}, nil
+	return obj{"slug": name, "entries": rows}, nil
 }
