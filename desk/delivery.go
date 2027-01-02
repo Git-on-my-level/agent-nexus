@@ -18,22 +18,32 @@ func (s *scope) Claim(ctx context.Context, a AgentID, now time.Time) (o OutboxEv
 		if _, err := tx.Exec("UPDATE desk_deliveries SET status='failed',lease_until=NULL WHERE workspace_id=? AND agent_id=? AND status='delivered' AND next_attempt_at<=? AND attempts>=?", s.w, a, now.UnixNano(), MaxAttempts); err != nil {
 			return err
 		}
-		var data []byte
-		var attempts int
-		err := tx.QueryRow(`SELECT data,attempts FROM desk_deliveries d JOIN desk_outbox USING(workspace_id,id) WHERE d.workspace_id=? AND d.agent_id=? AND status IN ('recorded','delivered') AND next_attempt_at<=? ORDER BY next_attempt_at,id LIMIT 1`, s.w, a, now.UnixNano()).Scan(&data, &attempts)
-		if err == sql.ErrNoRows {
-			empty = true
-			return nil
+		const maxCorruptSkips = 20
+		for range maxCorruptSkips {
+			var id string
+			var data []byte
+			var attempts int
+			err := tx.QueryRow(`SELECT d.id,data,attempts FROM desk_deliveries d JOIN desk_outbox USING(workspace_id,id) WHERE d.workspace_id=? AND d.agent_id=? AND status IN ('recorded','delivered') AND next_attempt_at<=? ORDER BY next_attempt_at,d.id LIMIT 1`, s.w, a, now.UnixNano()).Scan(&id, &data, &attempts)
+			if err == sql.ErrNoRows {
+				empty = true
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			o = OutboxEvent{}
+			if err = json.Unmarshal(data, &o); err != nil {
+				if _, uerr := tx.Exec("UPDATE desk_deliveries SET status='failed',lease_until=NULL WHERE workspace_id=? AND id=?", s.w, id); uerr != nil {
+					return uerr
+				}
+				continue
+			}
+			o.Attempts = attempts + 1
+			o.LeaseUntil = now.Add(30 * time.Second)
+			return checked(tx.Exec("UPDATE desk_deliveries SET attempts=?,lease_until=?,next_attempt_at=?,status='delivered' WHERE workspace_id=? AND id=?", o.Attempts, o.LeaseUntil.UnixNano(), o.LeaseUntil.UnixNano(), s.w, o.DeliveryID))
 		}
-		if err != nil {
-			return err
-		}
-		if err = json.Unmarshal(data, &o); err != nil {
-			return err
-		}
-		o.Attempts = attempts + 1
-		o.LeaseUntil = now.Add(30 * time.Second)
-		return checked(tx.Exec("UPDATE desk_deliveries SET attempts=?,lease_until=?,next_attempt_at=?,status='delivered' WHERE workspace_id=? AND id=?", o.Attempts, o.LeaseUntil.UnixNano(), o.LeaseUntil.UnixNano(), s.w, o.DeliveryID))
+		empty = true
+		return nil
 	})
 	if empty && err == nil {
 		err = sql.ErrNoRows
