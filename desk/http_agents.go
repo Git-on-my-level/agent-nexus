@@ -53,7 +53,11 @@ func agentRequest(s Scope, a Agent, r *http.Request) (any, error) {
 		}
 		return s.Events(ctx, a.ID, after, wait, limit, kinds)
 	case "GET /v2/{workspace}/asks/{id}":
-		t, err := s.Get(ctx, a.Workspace, ThreadID(id))
+		before, err := parseEntriesBefore(q.Get("entries_before"))
+		if err != nil {
+			return nil, err
+		}
+		t, err := s.GetTail(ctx, a.Workspace, ThreadID(id), defaultTimelineLimit, before)
 		if err != nil {
 			return nil, err
 		}
@@ -111,9 +115,16 @@ func agentRequest(s Scope, a Agent, r *http.Request) (any, error) {
 		list := []obj{}
 		for _, t := range threads {
 			row := obj{"ask_id": t.AskID, "thread_id": t.ID, "closed_at": t.ClosedAt, "close_reason": t.CloseReason, "version": t.Version, "proposal_revision": t.ProposalRevision, "expired": t.Expired}
-			if t.ClosedAt == nil && t.Turn == "needs_agent" && t.followUpVersion > 0 && t.followUpVersion <= int64(len(t.Entries)) {
-				e := t.Entries[t.followUpVersion-1]
-				row["pending_follow_up"] = obj{"body": e.Body, "created_at": e.At, "version": t.followUpVersion}
+			if t.ClosedAt == nil && t.Turn == "needs_agent" && t.followUpVersion > 0 {
+				var e *Entry
+				if len(t.Entries) == 1 && (t.Entries[0].seq == 0 || t.Entries[0].seq == t.followUpVersion) {
+					e = &t.Entries[0]
+				} else if t.followUpVersion <= int64(len(t.Entries)) {
+					e = &t.Entries[t.followUpVersion-1]
+				}
+				if e != nil {
+					row["pending_follow_up"] = obj{"body": e.Body, "created_at": e.At, "version": t.followUpVersion}
+				}
 			}
 			if ans, ok := Effective(t.Answers); ok {
 				row["answer"] = ans

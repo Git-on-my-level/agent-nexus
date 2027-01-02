@@ -203,3 +203,55 @@ func TestReviseRecommendationOnly(t *testing.T) {
 		t.Fatal(th, err)
 	}
 }
+
+func TestVersionConflictCapsEntriesSince(t *testing.T) {
+	s := setup(t)
+	call := httpClient(t, s)
+	ctx := context.Background()
+	r := parseJSON[Receipt](t, call("a", "POST", "/v2/w/asks", `{"idempotency_key":"vc","title":"Conflict cap?","supports_replies":true}`, 200))
+	humanScope := s.ForHuman("h", []WorkspaceID{"w"})
+	for i := 1; i <= 60; i++ {
+		if _, err := humanScope.Apply(ctx, r.ID, Event{Kind: "note", Body: fmt.Sprintf("n-%02d", i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	raw := call("a", "POST", "/v2/w/asks/"+string(r.ID)+"/reply", `{"body":"late","version":1}`, 409)
+	var resp struct {
+		Error                 string  `json:"error"`
+		CurrentVersion        int64   `json:"current_version"`
+		EntriesSince          []Entry `json:"entries_since"`
+		EntriesSinceTruncated bool    `json:"entries_since_truncated"`
+	}
+	resp = parseJSON[struct {
+		Error                 string  `json:"error"`
+		CurrentVersion        int64   `json:"current_version"`
+		EntriesSince          []Entry `json:"entries_since"`
+		EntriesSinceTruncated bool    `json:"entries_since_truncated"`
+	}](t, raw)
+	if resp.Error != "conflict" || resp.CurrentVersion != 61 || len(resp.EntriesSince) != 50 || !resp.EntriesSinceTruncated {
+		t.Fatalf("unexpected 409 payload: %+v", resp)
+	}
+}
+
+func TestPollReadsOneFollowUpEntry(t *testing.T) {
+	s := setup(t)
+	call := httpClient(t, s)
+	ctx := context.Background()
+	r := parseJSON[Receipt](t, call("a", "POST", "/v2/w/asks", `{"idempotency_key":"poll","title":"Deploy?","supports_replies":true,"options":[{"label":"Now","value":"now"},{"label":"Later","value":"later"}]}`, 200))
+	call("h", "POST", "/v2/w/inbox/threads/"+string(r.ID)+"/reply", `{"body":"Which build?"}`, 200)
+	// Insert 300 extra notes so a full journal load would return 302 entries.
+	humanScope := s.ForHuman("h", []WorkspaceID{"w"})
+	for i := 0; i < 300; i++ {
+		if _, err := humanScope.Apply(ctx, r.ID, Event{Kind: "note", Body: fmt.Sprintf("extra-%03d", i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	threads, err := s.In("w").Poll(ctx, "a", []AskID{r.AskID}, 0)
+	if err != nil || len(threads) != 1 {
+		t.Fatalf("Poll returned %d threads, err=%v", len(threads), err)
+	}
+	if len(threads[0].Entries) != 1 || threads[0].Entries[0].Body != "Which build?" {
+		t.Fatalf("Poll should load only the single follow-up entry, got %d: %+v", len(threads[0].Entries), threads[0].Entries)
+	}
+	contains(t, call("a", "GET", "/v2/w/asks?ids="+string(r.ID), "", 200), `"pending_follow_up":{"body":"Which build?"`)
+}

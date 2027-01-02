@@ -236,7 +236,7 @@ func Transition(t Thread, e Event) (Thread, []Effect, error) {
 	}
 	t.refresh(e.At)
 	t.Version++
-	t.Last = Entry{e.Kind, body, actor, e.At}
+	t.Last = Entry{Kind: e.Kind, Body: body, Actor: actor, At: e.At}
 	t.Entries = append(t.Entries[:len(t.Entries):len(t.Entries)], t.Last)
 	if kind == "note" {
 		return t, nil, nil

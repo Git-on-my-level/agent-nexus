@@ -90,6 +90,9 @@ func (h api) handle(w http.ResponseWriter, r *http.Request) {
 			}
 			if errors.As(err, &stale) {
 				body = obj{"error": "conflict", "current_version": stale.current, "entries_since": stale.entries}
+				if stale.truncated {
+					body["entries_since_truncated"] = true
+				}
 			}
 			var ve *ValidationError
 			if errors.As(err, &ve) && len(ve.Details) > 0 {

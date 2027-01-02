@@ -144,10 +144,10 @@ func (s *scope) Events(ctx context.Context, agent AgentID, after *int64, wait ti
 		if err == nil {
 			err = s.signal(ctx, agent, *after >= head)
 		}
-		if err == nil && *after < head {
-			err = s.readEvents(ctx, agent, *after, limit, kinds, &page)
+		if err == nil && page.NextCursor < head {
+			err = s.readEvents(ctx, agent, page.NextCursor, limit, kinds, &page)
 		}
-		if err != nil || wait == 0 || len(page.Events) > 0 {
+		if err != nil || wait == 0 || len(page.Events) > 0 || page.NextCursor > *after {
 			return page, err
 		}
 		select {
@@ -199,7 +199,7 @@ func (s *scope) eventHead(ctx context.Context) (int64, error) {
 }
 
 func (s *scope) readEvents(ctx context.Context, agent AgentID, after int64, limit int, kinds []string, page *EventPage) error {
-	rows, err := s.db.QueryContext(ctx, `SELECT data FROM desk_outbox WHERE workspace_id=? AND agent_id=? AND actor_kind='human'
+	rows, err := s.db.QueryContext(ctx, `SELECT seq,data FROM desk_outbox WHERE workspace_id=? AND agent_id=? AND actor_kind='human'
  AND seq>? AND kind IN (SELECT value FROM json_each(?)) ORDER BY seq LIMIT ?`, s.w, agent, after, string(pack(kinds)), limit+1)
 	if err != nil {
 		return err
@@ -210,13 +210,16 @@ func (s *scope) readEvents(ctx context.Context, agent AgentID, after int64, limi
 			page.HasMore = true
 			break
 		}
+		var seq int64
 		var raw []byte
 		var e Change
-		if err = rows.Scan(&raw); err != nil {
+		if err = rows.Scan(&seq, &raw); err != nil {
 			return err
 		}
 		if err = json.Unmarshal(raw, &e); err != nil {
-			return err
+			// Skip a corrupt outbox blob and advance past its seq so one bad row cannot stick the feed.
+			page.NextCursor = seq
+			continue
 		}
 		if e.Answer != nil && e.Answer.ProposalRevision == 0 {
 			e.Answer.ProposalRevision = e.ProposalRevision
@@ -233,7 +236,8 @@ func (s *scope) readEvents(ctx context.Context, agent AgentID, after int64, limi
 	if !slices.ContainsFunc(page.Events, func(e Change) bool { return e.Kind == "reply" }) {
 		return nil
 	}
-	return s.write(ctx, func(tx *sql.Tx) error {
+	// Best-effort pickup timestamp; never discard an already-read page if the writer is busy.
+	_ = s.write(ctx, func(tx *sql.Tx) error {
 		now := time.Now()
 		for _, e := range page.Events {
 			if e.Kind != "reply" {
@@ -247,4 +251,5 @@ func (s *scope) readEvents(ctx context.Context, agent AgentID, after int64, limi
 		}
 		return nil
 	})
+	return nil
 }
