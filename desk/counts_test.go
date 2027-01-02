@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -242,4 +243,39 @@ func TestRebuildCountsMatchesCorruptRepairAndLetsWritesCommit(t *testing.T) {
 		}
 	}
 	checkCounts(t, s)
+}
+
+func TestRebuildCountsDetectsCrossHandleCommit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "desk.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	other, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+
+	ctx := context.Background()
+	if _, err := s.In("w").Create(ctx, "a", Ask{Key: "initial", Title: "Initial"}, false); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate another handle committing after s finishes its read scan and
+	// before s acquires the writer lock to swap desk_counts.
+	var commitErr error
+	if err := s.rebuildCountsWithHook(ctx, func() {
+		_, commitErr = other.In("w").Create(ctx, "a", Ask{Key: "foreign", Title: "Foreign"}, false)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if commitErr != nil {
+		t.Fatal(commitErr)
+	}
+	checkCounts(t, s)
+	page, err := s.ForHuman("h", []WorkspaceID{"w"}).List(ctx, "inbox", "")
+	if err != nil || page.Counts["inbox"] != 2 {
+		t.Fatalf("expected inbox=2 after cross-handle commit, got %+v err=%v", page.Counts, err)
+	}
 }

@@ -215,13 +215,15 @@ func TestEventsKindIndexAndNonBlockingReplyPickup(t *testing.T) {
 	if err := <-lockDone; err != nil {
 		t.Fatal(err)
 	}
-	// Second poll now stamps follow_up_picked_up_at cleanly.
-	replyPage2, err := s.In("w").Events(ctx, "a", &replyAfter, 0, 50, []string{"reply"})
-	if err != nil || len(replyPage2.Events) != 1 {
-		t.Fatalf("second reply poll: %+v err=%v", replyPage2, err)
+	// Second poll with the ADVANCED cursor (past the reply) must still stamp
+	// follow_up_picked_up_at via the pending pickup retry queue.
+	nextCursor := replyPage.NextCursor
+	replyPage2, err := s.In("w").Events(ctx, "a", &nextCursor, 0, 50, []string{"reply"})
+	if err != nil || len(replyPage2.Events) != 0 {
+		t.Fatalf("second reply poll with advanced cursor: %+v err=%v", replyPage2, err)
 	}
 	if err := s.ReadDB().QueryRowContext(ctx, "SELECT follow_up_picked_up_at FROM desk_threads WHERE workspace_id='w' AND thread_id=?", r.ID).Scan(&picked); err != nil || picked == nil {
-		t.Fatalf("expected follow_up_picked_up_at stamped after lock release, got %v err=%v", picked, err)
+		t.Fatalf("expected follow_up_picked_up_at stamped after lock release even on advanced cursor, got %v err=%v", picked, err)
 	}
 }
 

@@ -67,9 +67,15 @@ func migrateCounts(tx *sql.Tx) error {
 
 // rebuildCounts computes the full Fenwick aggregates on the read pool so
 // restarts do not hold the single writer lock across the full table scan.
-// If another write commits during the scan, it retries up to 3 times and falls
-// back to an in-transaction rebuild so counts stay exact under concurrency.
+// Before swapping the precomputed rows under the writer lock, it validates
+// both local write counters (start/done, catching in-flight and new local
+// commits) and SQLite's PRAGMA data_version (catching cross-handle commits),
+// falling back to an in-transaction rebuild if any write intervened.
 func (s *SQLiteStore) rebuildCounts(ctx context.Context) error {
+	return s.rebuildCountsWithHook(ctx, nil)
+}
+
+func (s *SQLiteStore) rebuildCountsWithHook(ctx context.Context, afterRead func()) error {
 	type countRow struct {
 		ws     string
 		agent  string
@@ -78,10 +84,18 @@ func (s *SQLiteStore) rebuildCounts(ctx context.Context) error {
 		n      int
 	}
 	var rowsData []countRow
-	var gen uint64
+	var startBefore, doneBefore uint64
+	var dvBefore int64
 	var computed bool
 	for range 3 {
-		gen = s.writes.Load()
+		if err := s.db.DB.QueryRowContext(ctx, "PRAGMA data_version").Scan(&dvBefore); err != nil {
+			return err
+		}
+		startBefore = s.writeStart.Load()
+		doneBefore = s.writeDone.Load()
+		if startBefore != doneBefore {
+			continue
+		}
 		rowsData = rowsData[:0]
 		tx, err := s.db.reads.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 		if err != nil {
@@ -110,14 +124,23 @@ func (s *SQLiteStore) rebuildCounts(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if s.writes.Load() == gen {
+		if s.writeStart.Load() == startBefore && s.writeDone.Load() == doneBefore {
 			computed = true
 			break
 		}
 	}
+	if afterRead != nil {
+		afterRead()
+	}
 	return s.write(ctx, func(tx *sql.Tx) error {
-		// write() incremented s.writes by 1 right after BeginTx.
-		if !computed || s.writes.Load() != gen+1 {
+		var dvNow int64
+		if err := tx.QueryRowContext(ctx, "PRAGMA data_version").Scan(&dvNow); err != nil {
+			return err
+		}
+		// write() incremented writeStart by 1 on entry; writeDone has not been
+		// incremented yet. Any local write (started before or after sampling)
+		// or any cross-handle commit (changing data_version) triggers fallback.
+		if !computed || dvNow != dvBefore || s.writeStart.Load() != startBefore+1 || s.writeDone.Load() != doneBefore {
 			return rebuildCountsTx(tx)
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM desk_counts"); err != nil {

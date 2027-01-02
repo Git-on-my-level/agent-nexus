@@ -32,20 +32,28 @@ func (db storeDB) QueryRowContext(ctx context.Context, q string, args ...any) *s
 	return db.reads.QueryRowContext(ctx, q, args...)
 }
 
+type pickupKey struct {
+	ws     WorkspaceID
+	agent  AgentID
+	thread ThreadID
+}
+
 type SQLiteStore struct {
-	db        storeDB
-	heads     map[WorkspaceID]cachedHead
-	wal       string
-	sharedMem bool
-	seed      sync.Mutex
-	active    map[Agent]time.Time
-	mu        sync.RWMutex
-	changed   chan struct{}
-	revisions map[WorkspaceID]uint64 // thread commits since Open
-	writes    atomic.Uint64
-	closeOnce sync.Once
-	bgCancel  context.CancelFunc
-	bgWG      sync.WaitGroup
+	db             storeDB
+	heads          map[WorkspaceID]cachedHead
+	wal            string
+	sharedMem      bool
+	seed           sync.Mutex
+	active         map[Agent]time.Time
+	pendingPickups map[pickupKey]int64
+	mu             sync.RWMutex
+	changed        chan struct{}
+	revisions      map[WorkspaceID]uint64 // thread commits since Open
+	writeStart     atomic.Uint64
+	writeDone      atomic.Uint64
+	closeOnce      sync.Once
+	bgCancel       context.CancelFunc
+	bgWG           sync.WaitGroup
 }
 
 func migrateWebhookSecret(tx *sql.Tx) error {
@@ -85,7 +93,14 @@ func Open(path string) (*SQLiteStore, error) {
 		db.Close()
 		return nil, err
 	}
-	s := &SQLiteStore{db: storeDB{db, db}, heads: make(map[WorkspaceID]cachedHead), active: make(map[Agent]time.Time), changed: make(chan struct{}), revisions: make(map[WorkspaceID]uint64)}
+	s := &SQLiteStore{
+		db:             storeDB{db, db},
+		heads:          make(map[WorkspaceID]cachedHead),
+		active:         make(map[Agent]time.Time),
+		pendingPickups: make(map[pickupKey]int64),
+		changed:        make(chan struct{}),
+		revisions:      make(map[WorkspaceID]uint64),
+	}
 	if err := s.write(context.Background(), func(tx *sql.Tx) error {
 		if err := ensureCountsSchema(tx); err != nil {
 			return err
@@ -225,11 +240,12 @@ func (s *SQLiteStore) Close() error {
 	return s.db.Close()
 }
 func (s *SQLiteStore) write(ctx context.Context, f func(*sql.Tx) error) error {
+	s.writeStart.Add(1)
+	defer s.writeDone.Add(1)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	s.writes.Add(1)
 	defer tx.Rollback()
 	if err = f(tx); err != nil {
 		return err
@@ -241,6 +257,8 @@ func (s *SQLiteStore) write(ctx context.Context, f func(*sql.Tx) error) error {
 // best-effort background stamps return immediately instead of queuing behind
 // an active writer for 5s.
 func (s *SQLiteStore) writeTry(ctx context.Context, f func(*sql.Tx) error) error {
+	s.writeStart.Add(1)
+	defer s.writeDone.Add(1)
 	conn, err := s.db.DB.Conn(ctx)
 	if err != nil {
 		return err
@@ -256,7 +274,6 @@ func (s *SQLiteStore) writeTry(ctx context.Context, f func(*sql.Tx) error) error
 	if err != nil {
 		return err
 	}
-	s.writes.Add(1)
 	defer tx.Rollback()
 	if err = f(tx); err != nil {
 		return err

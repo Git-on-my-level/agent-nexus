@@ -157,6 +157,8 @@ func (s *scope) Events(ctx context.Context, agent AgentID, after *int64, wait ti
 		}
 		if err == nil && page.NextCursor < head {
 			err = s.readEvents(ctx, agent, page.NextCursor, limit, kinds, &page)
+		} else if err == nil {
+			s.flushPickups(ctx, agent, nil)
 		}
 		if err != nil || wait == 0 || len(page.Events) > 0 || page.NextCursor > *after {
 			return page, err
@@ -214,6 +216,11 @@ func (s *scope) readEvents(ctx context.Context, agent AgentID, after int64, limi
 		seq int64
 		raw []byte
 	}
+	tx, err := s.db.reads.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	cursor := after
 	for {
 		remaining := limit - len(page.Events)
@@ -221,7 +228,7 @@ func (s *scope) readEvents(ctx context.Context, agent AgentID, after int64, limi
 		var batch []rawEvent
 		safeMax := int64(math.MaxInt64)
 		for _, kind := range kinds {
-			rows, err := s.db.QueryContext(ctx, `SELECT seq,data FROM desk_outbox INDEXED BY agent_kind_cursor
+			rows, err := tx.QueryContext(ctx, `SELECT seq,data FROM desk_outbox INDEXED BY agent_kind_cursor
  WHERE workspace_id=? AND agent_id=? AND actor_kind='human' AND kind=? AND seq>?
  ORDER BY seq LIMIT ?`, s.w, agent, kind, cursor, need)
 			if err != nil {
@@ -288,24 +295,56 @@ func (s *scope) readEvents(ctx context.Context, agent AgentID, after int64, limi
 		}
 		cursor = safeMax
 	}
+	_ = tx.Rollback()
 	// Collect latest reply version per thread on this page.
-	replyVersions := map[ThreadID]int64{}
+	var replyVersions map[ThreadID]int64
 	for _, e := range page.Events {
-		if e.Kind == "reply" && e.Version > replyVersions[e.ID] {
-			replyVersions[e.ID] = e.Version
+		if e.Kind == "reply" {
+			if replyVersions == nil {
+				replyVersions = map[ThreadID]int64{}
+			}
+			if e.Version > replyVersions[e.ID] {
+				replyVersions[e.ID] = e.Version
+			}
 		}
 	}
-	if len(replyVersions) == 0 {
-		return nil
+	s.flushPickups(ctx, agent, replyVersions)
+	return nil
+}
+
+// flushPickups stamps follow_up_picked_up_at with busy_timeout=0 so a busy
+// writer never stalls /events. Any stamp skipped due to contention is queued
+// in memory and retried on subsequent polls even after the client advances its
+// event cursor past the reply.
+func (s *scope) flushPickups(ctx context.Context, agent AgentID, fresh map[ThreadID]int64) {
+	s.mu.Lock()
+	var merged map[ThreadID]int64
+	for k, ver := range s.pendingPickups {
+		if k.ws == s.w && k.agent == agent {
+			if merged == nil {
+				merged = map[ThreadID]int64{}
+			}
+			merged[k.thread] = ver
+		}
 	}
-	pairs := make([][2]any, 0, len(replyVersions))
-	for tid, ver := range replyVersions {
+	for tid, ver := range fresh {
+		if merged == nil {
+			merged = map[ThreadID]int64{}
+		}
+		if ver > merged[tid] {
+			merged[tid] = ver
+		}
+	}
+	s.mu.Unlock()
+	if len(merged) == 0 {
+		return
+	}
+	pairs := make([][2]any, 0, len(merged))
+	for tid, ver := range merged {
 		pairs = append(pairs, [2]any{string(tid), ver})
 	}
 	pairsJSON := string(pack(pairs))
-	// Best-effort pickup timestamp with busy_timeout=0 so a busy writer never
-	// stalls an already-read page; the next poll retries while still NULL.
-	_ = s.writeTry(ctx, func(tx *sql.Tx) error {
+	err := s.writeTry(ctx, func(tx *sql.Tx) error {
 		now := time.Now().UnixNano()
 		_, err := tx.Exec(`UPDATE desk_threads SET follow_up_picked_up_at=?
  WHERE workspace_id=? AND agent_id=? AND closed_at IS NULL AND turn='needs_agent'
@@ -315,5 +354,21 @@ func (s *scope) readEvents(ctx context.Context, agent AgentID, after int64, limi
 			now, s.w, agent, pairsJSON, pairsJSON)
 		return err
 	})
-	return nil
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err == nil {
+		for tid, ver := range merged {
+			k := pickupKey{ws: s.w, agent: agent, thread: tid}
+			if cur, ok := s.pendingPickups[k]; ok && cur <= ver {
+				delete(s.pendingPickups, k)
+			}
+		}
+		return
+	}
+	for tid, ver := range merged {
+		k := pickupKey{ws: s.w, agent: agent, thread: tid}
+		if ver > s.pendingPickups[k] {
+			s.pendingPickups[k] = ver
+		}
+	}
 }
