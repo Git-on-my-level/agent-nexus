@@ -37,6 +37,13 @@ func toolList() []object {
 		p["options"] = array(options)
 		p["evidence"] = array(fields("label value"))
 		p["review_links"] = array(fields("label url kind"))
+		image := fields("id caption")
+		image["path"] = object{"type": "string", "description": "Local PNG, JPEG or WebP file to upload, instead of id"}
+		image["role"] = object{"type": "string", "enum": []string{"before", "after", "screen"}}
+		p["attachments"] = array(image)
+		item := fields("id label detail consequence")
+		item["recommended"] = object{"type": "string", "enum": []string{"approve", "reject", "defer"}}
+		p["items"] = array(item)
 		return p
 	}
 	ask := proposal()
@@ -106,6 +113,11 @@ func (c deskClient) callTool(name string, args object) (string, error) {
 		}
 	default:
 		return "", errors.New("unknown tool")
+	}
+	if name == "desk_ask" || name == "desk_revise" {
+		if err := c.attachPaths(args); err != nil {
+			return "", err
+		}
 	}
 	var buf bytes.Buffer
 	err := c.send(method, path, args, &buf, true)

@@ -27,6 +27,7 @@ func main() {
 
 const usage = `anx [flags] command arguments
   ask TITLE [BODY]       or ask - for JSON on stdin
+      [--image PATH[:CAPTION] [--image-role before|after|screen]]...
   tell TITLE [BODY]      or tell - for JSON on stdin
   relay ASK ANSWER EVIDENCE
   witness ASK [EVIDENCE]
@@ -55,6 +56,9 @@ func run(argv []string, getenv func(string) string, stdin io.Reader, stdout, std
 	key := fs.String("key", "", "idempotency key for ask or tell")
 	wait := fs.Duration("wait", 30*time.Second, "await timeout (up to 30s)")
 	showVersion := fs.Bool("version", false, "print CLI version and exit")
+	var images imageArgs
+	fs.Func("image", "ask: attach a PNG, JPEG or WebP as PATH[:CAPTION] (repeatable)", images.add)
+	fs.Func("image-role", "ask: role of the preceding image (before, after or screen)", images.role)
 	fs.Usage = func() { fmt.Fprint(stderr, usage); fs.PrintDefaults() }
 	if err := fs.Parse(argv); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -85,6 +89,15 @@ func run(argv []string, getenv func(string) string, stdin io.Reader, stdout, std
 		return errors.New("set ANX_DESK_TOKEN or --token")
 	}
 	args := fs.Args()
+	if len(args) > 0 && args[0] == "ask" {
+		rest, err := images.take(args[1:])
+		if err != nil {
+			return err
+		}
+		args = append([]string{"ask"}, rest...)
+	} else if len(images) > 0 {
+		return errors.New("--image works only with ask")
+	}
 	client := deskClient{strings.TrimRight(*base, "/") + "/v2/" + url.PathEscape(*workspace), *token}
 	if len(args) > 0 {
 		switch args[0] {
@@ -197,6 +210,9 @@ func run(argv []string, getenv func(string) string, stdin io.Reader, stdout, std
 			payload["title"] = id
 			payload["body"] = optional()
 		}
+		if err := client.attach(payload, images); err != nil {
+			return err
+		}
 		if *key != "" {
 			payload["idempotency_key"] = *key
 		}
@@ -264,27 +280,8 @@ func (c deskClient) send(method, path string, payload map[string]any, stdout io.
 		}
 		body = bytes.NewReader(data)
 	}
-	req, err := http.NewRequest(method, c.base+path, body)
+	result, err := c.roundTrip(method, path, "application/json", body)
 	if err != nil {
-		return err
-	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
-	req.Header.Set("Content-Type", "application/json")
-	client := http.Client{Timeout: 40 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode/100 != 2 {
-		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		if msg := strings.TrimSpace(string(detail)); msg != "" {
-			return fmt.Errorf("Desk returned %s: %s", resp.Status, msg)
-		}
-		return fmt.Errorf("Desk returned %s", resp.Status)
-	}
-	var result json.RawMessage
-	if err = json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		return err
 	}
 	enc := json.NewEncoder(stdout)
@@ -292,4 +289,31 @@ func (c deskClient) send(method, path string, payload map[string]any, stdout io.
 		enc.SetIndent("", "  ")
 	}
 	return enc.Encode(result)
+}
+
+func (c deskClient) roundTrip(method, path, contentType string, body io.Reader) (json.RawMessage, error) {
+	req, err := http.NewRequest(method, c.base+path, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Content-Type", contentType)
+	client := http.Client{Timeout: 40 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		if msg := strings.TrimSpace(string(detail)); msg != "" {
+			return nil, fmt.Errorf("Desk returned %s: %s", resp.Status, msg)
+		}
+		return nil, fmt.Errorf("Desk returned %s", resp.Status)
+	}
+	var result json.RawMessage
+	if err = json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, err
+	}
+	return result, nil
 }

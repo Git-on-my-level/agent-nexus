@@ -21,6 +21,13 @@ From desk/ with the bootstrap token in your environment, try
 
     ANX_DESK_TOKEN="$ANX_BOOTSTRAP_TOKEN" go run ./cmd/anx ask "Ship today?"
 
+Add screenshots with --image PATH[:CAPTION] and --image-role before, after or screen.
+Pipe JSON to ask - with an items array to collect approve, defer or reject per item:
+
+    {"title": "Which changes ship?", "items": [
+      {"id": "layout", "label": "New layout", "recommended": "approve"},
+      {"id": "index", "label": "Drop the old index", "consequence": "Slower search"}]}
+
 Use the same client with dash push SLUG FILE and increasing generation numbers.
 See [the map](docs/map.md) for implementation and release details.
 

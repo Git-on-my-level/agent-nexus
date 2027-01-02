@@ -62,6 +62,8 @@ func (h api) human(x Human, w WorkspaceID, r *http.Request) (any, error) {
 			Revision    int64     `json:"proposal_revision"`
 			ReturnAfter *int64    `json:"return_after_seconds"`
 			Item        AskID     `json:"inbox_item_id"`
+
+			Verdicts map[string]string `json:"item_verdicts"`
 		}
 		// Include the whole journaled payload in the request fingerprint,
 		// including client-side metadata outside the transition fields.
@@ -87,7 +89,7 @@ func (h api) human(x Human, w WorkspaceID, r *http.Request) (any, error) {
 		default:
 			return nil, Forbidden
 		}
-		if _, err := s.Apply(ctx, id, Event{Kind: action, Body: in.Body, Until: in.Until, Version: in.Version, RequestKey: in.Key, requestBody: payload, OptionID: in.OptionID, Comment: in.Comment, ProposalRevision: in.Revision, ReturnAfterSeconds: in.ReturnAfter}); err != nil {
+		if _, err := s.Apply(ctx, id, Event{Kind: action, Body: in.Body, Until: in.Until, Version: in.Version, RequestKey: in.Key, requestBody: payload, OptionID: in.OptionID, Comment: in.Comment, ProposalRevision: in.Revision, ReturnAfterSeconds: in.ReturnAfter, ItemVerdicts: in.Verdicts}); err != nil {
 			return nil, err
 		}
 	}
@@ -132,6 +134,12 @@ func detail(t Thread, roster []Agent) obj {
 			row["expires_at"] = q.ExpiresAt
 			row["expired"] = t.Expired
 			row["evidence"] = q.Evidence
+			if len(q.Attachments) > 0 {
+				row["attachments"] = attachmentViews(t.Workspace, q.Attachments)
+			}
+			if len(q.Items) > 0 {
+				row["items"] = q.Items
+			}
 			if len(q.LintWarnings) > 0 {
 				row["lint_warnings"] = q.LintWarnings
 			}
@@ -141,6 +149,9 @@ func detail(t Thread, roster []Agent) obj {
 			row["chosen_text"] = e.Body
 			ans := t.decisions[int64(i+1)]
 			row["option_id"], row["comment"], row["proposal_revision"], row["response_text"] = ans.OptionID, ans.Comment, ans.ProposalRevision, ans.Text
+			if len(ans.ItemVerdicts) > 0 {
+				row["item_verdicts"] = ans.ItemVerdicts
+			}
 			row["outcome"] = e.Kind
 			row["assurance"] = map[string]string{"decide": "direct", "relay": "relayed", "witness": "witnessed"}[e.Kind]
 			row["can_correct"] = open && int64(i+1) > t.answerFloor && (e.Kind == "witness" || best.Assurance == Relayed)

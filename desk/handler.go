@@ -22,6 +22,7 @@ func Handler(s Store, a Authenticator) http.Handler {
 		method, path, _ := strings.Cut(route, " ")
 		m.HandleFunc(method+" /v2/{workspace}"+path, h.handle)
 	}
+	h.routeAttachments(m)
 	m.HandleFunc("POST /account/inbox", h.handle)
 	m.HandleFunc("GET /v2/{workspace}/inbox/threads", h.handle)
 	m.HandleFunc("GET /v2/{workspace}/inbox/threads/{id}", h.handle)

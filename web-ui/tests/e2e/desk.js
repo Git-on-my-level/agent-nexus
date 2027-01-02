@@ -122,6 +122,18 @@ export const test = base.extend({
         return res.json();
       }
 
+      async function upload(bytes) {
+        const res = await request.post(`${origin}/v2/local/attachments`, {
+          headers: {
+            Authorization: `Bearer ${agent}`,
+            "Content-Type": "image/png",
+          },
+          data: bytes,
+        });
+        expect(res.status(), await res.text()).toBe(201);
+        return (await res.json()).id;
+      }
+
       async function open() {
         await page.goto(origin);
         await page.getByLabel("Human token").fill(human);
@@ -134,6 +146,7 @@ export const test = base.extend({
       await use({
         api,
         open,
+        upload,
         ask: (ask) => api("asks", { idempotency_key: randomUUID(), ...ask }),
       });
       expect(documents).toEqual([origin + "/"]);

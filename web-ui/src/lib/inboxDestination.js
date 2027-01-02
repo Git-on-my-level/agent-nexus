@@ -4,7 +4,7 @@
  * guarantees it; afterwards the copy reads the mailbox core returned. Pure.
  */
 import { parseAgentIdentity } from "./agentIdentity.js";
-import { decisionOptions } from "./inboxDecisionModel.js";
+import { hasChoices } from "./inboxDecisionModel.js";
 import {
   agentHostLabel,
   mailboxLabel,
@@ -35,7 +35,7 @@ export function deskReplyMode(row, entries) {
         ? "follow_up"
         : "record"
       : "message";
-  if (!decisionOptions(proposal).length) return "answer";
+  if (!hasChoices(proposal)) return "answer";
   return row?.supports_replies === true ? "follow_up" : "record";
 }
 

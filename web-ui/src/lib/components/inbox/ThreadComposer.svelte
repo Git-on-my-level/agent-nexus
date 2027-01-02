@@ -29,7 +29,7 @@
     setReturnAfter,
   } from "$lib/composerMode.svelte.js";
   import { isDeskWorkspace } from "$lib/inboxSources.js";
-  import { decisionOptions } from "$lib/inboxDecisionModel.js";
+  import { hasChoices } from "$lib/inboxDecisionModel.js";
   import { formatShortcut } from "$lib/keyboardHints.js";
   import {
     destinationSummary,
@@ -64,7 +64,7 @@
     Boolean(ownerOnly || isDeskWorkspace(store, row.workspaceKey)),
   );
   const proposalHasOptions = $derived(
-    decisionOptions(openProposal(store.detail?.entries)).length > 0,
+    hasChoices(openProposal(store.detail?.entries)),
   );
   const answering = $derived(isOwnerOnly && hasProposal && !proposalHasOptions);
   const key = $derived(row.key);
