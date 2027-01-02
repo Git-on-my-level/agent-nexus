@@ -11,6 +11,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createAttentionHost, externalLink } from "$lib/attentionHost.js";
 import InboxShell from "$lib/components/inbox/InboxShell.svelte";
 import { InboxThreadsStore } from "$lib/inboxThreadsStore.svelte.js";
+import { replyDestination } from "$lib/inboxDestination.js";
 import DeskInboxShell from "$lib/components/inbox/DeskInboxShell.svelte";
 import { fakeCore, thread, detailOf } from "./inboxStoreFixtures.js";
 
@@ -492,4 +493,24 @@ it("offers the mailboxes and first primary link in the phone bottom bar", async 
   expect(bar.getByRole("link", { name: "Dashboards" })).toBeTruthy();
   await fireEvent.click(bar.getByRole("button", { name: /Waiting/ }));
   expect(store.mailbox).toBe("waiting");
+});
+
+it("keeps an offline stale Desk owner addressable and resolves non-reply asks to done", async () => {
+  const { store } = unifiedInbox({ allDesk: true });
+  await tick();
+  const staleAt = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
+  const row = store.rows.find((r) => r.key === "desk|1");
+  row.owner_agent = {
+    ...(row.owner_agent ?? { id: "agent:desk-owner", display: "desk-owner" }),
+    wake_state: "offline",
+    last_signal_at: staleAt,
+  };
+  expect(store.recipientFor("desk|1")?.id).toBe(row.owner_agent.id);
+  expect(
+    replyDestination({
+      desk: true,
+      row: { has_open_proposal: true, supports_replies: false },
+      entries: null,
+    }),
+  ).toEqual({ mailbox: "done", turn: "needs_agent" });
 });

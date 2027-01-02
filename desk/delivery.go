@@ -46,3 +46,21 @@ func (s *scope) Ack(ctx context.Context, a AgentID, id string, now time.Time) er
 	}
 	return checked(s.db.ExecContext(ctx, `UPDATE desk_deliveries SET status='acknowledged',acknowledged_at=coalesce(acknowledged_at,?),lease_until=NULL WHERE workspace_id=? AND agent_id=? AND id=? AND (status='acknowledged' OR status='delivered' AND lease_until>?)`, now.UnixNano(), s.w, a, id, now.UnixNano()))
 }
+
+// PruneTerminalDeliveries deletes acknowledged and failed delivery rows older
+// than 7 days while leaving recorded and in-flight delivered rows intact.
+func (s *SQLiteStore) PruneTerminalDeliveries(ctx context.Context, now time.Time) (int64, error) {
+	cutoff := now.Add(-7 * 24 * time.Hour).UnixNano()
+	var deleted int64
+	err := s.write(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM desk_deliveries
+ WHERE status IN ('acknowledged', 'failed')
+   AND coalesce(acknowledged_at, next_attempt_at) < ?`, cutoff)
+		if err != nil {
+			return err
+		}
+		deleted, err = res.RowsAffected()
+		return err
+	})
+	return deleted, err
+}

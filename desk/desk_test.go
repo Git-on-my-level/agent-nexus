@@ -207,3 +207,70 @@ func TestCursor(t *testing.T) {
 		seen[th.Receipt] = true
 	}
 }
+
+func TestPruneTerminalDeliveries(t *testing.T) {
+	s := setup(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	eightDaysAgo := now.Add(-8 * 24 * time.Hour).UnixNano()
+	oneHourAgo := now.Add(-time.Hour).UnixNano()
+	thirtyDaysAgo := now.Add(-30 * 24 * time.Hour).UnixNano()
+
+	// Seed a real outbox row so Claim can return the retained recorded row.
+	r, err := s.In("w").Create(ctx, "a", Ask{Key: "keep-recorded", Title: "Keep me"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Backdate the recorded delivery to 30 days ago and insert 3 additional rows.
+	if err := s.WriteTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`UPDATE desk_deliveries SET next_attempt_at=? WHERE workspace_id='w'`, thirtyDaysAgo); err != nil {
+			return err
+		}
+		rows := []struct {
+			id, status string
+			nextAt     int64
+			ackAt      any
+		}{
+			{"ack-old", "acknowledged", eightDaysAgo, eightDaysAgo},
+			{"failed-old", "failed", eightDaysAgo, nil},
+			{"ack-recent", "acknowledged", oneHourAgo, oneHourAgo},
+		}
+		for _, row := range rows {
+			if _, err := tx.Exec(`INSERT INTO desk_deliveries(workspace_id,id,agent_id,status,next_attempt_at,attempts,lease_until,acknowledged_at)
+ VALUES('w',?, 'a', ?, ?, 1, NULL, ?)`, row.id, row.status, row.nextAt, row.ackAt); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	deleted, err := s.PruneTerminalDeliveries(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deleted != 2 {
+		t.Fatalf("deleted = %d, want 2", deleted)
+	}
+	var remaining []string
+	rows, err := s.ReadDB().QueryContext(ctx, `SELECT status FROM desk_deliveries WHERE workspace_id='w' ORDER BY status`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var st string
+		if err := rows.Scan(&st); err != nil {
+			t.Fatal(err)
+		}
+		remaining = append(remaining, st)
+	}
+	if len(remaining) != 2 || remaining[0] != "acknowledged" || remaining[1] != "recorded" {
+		t.Fatalf("remaining statuses = %v, want [acknowledged recorded]", remaining)
+	}
+	claimed, err := s.In("w").Claim(ctx, "a", now)
+	if err != nil || claimed.ID != r.ID {
+		t.Fatalf("Claim after prune = %+v err=%v, want thread %s", claimed, err, r.ID)
+	}
+}
