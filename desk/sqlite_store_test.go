@@ -54,7 +54,7 @@ func TestConcurrentHandles(t *testing.T) {
 				t.Errorf("claim %d: %v", i, err)
 				return
 			}
-			if err := worker.Ack(ctx, "a", ev.DeliveryID, time.Now()); err != nil {
+			if err := worker.Ack(ctx, "a", ev.DeliveryID, ev.Attempts, time.Now()); err != nil {
 				t.Errorf("ack %d: %v", i, err)
 				return
 			}

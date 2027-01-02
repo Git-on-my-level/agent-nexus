@@ -40,11 +40,14 @@ func (s *scope) Claim(ctx context.Context, a AgentID, now time.Time) (o OutboxEv
 	}
 	return
 }
-func (s *scope) Ack(ctx context.Context, a AgentID, id string, now time.Time) error {
+func (s *scope) Ack(ctx context.Context, a AgentID, id string, attempts int, now time.Time) error {
 	if !s.agent() {
 		return Forbidden
 	}
-	return checked(s.db.ExecContext(ctx, `UPDATE desk_deliveries SET status='acknowledged',acknowledged_at=coalesce(acknowledged_at,?),lease_until=NULL WHERE workspace_id=? AND agent_id=? AND id=? AND (status='acknowledged' OR status='delivered' AND lease_until>?)`, now.UnixNano(), s.w, a, id, now.UnixNano()))
+	if attempts < 1 {
+		return Invalid
+	}
+	return checked(s.db.ExecContext(ctx, `UPDATE desk_deliveries SET status='acknowledged',acknowledged_at=coalesce(acknowledged_at,?),lease_until=NULL WHERE workspace_id=? AND agent_id=? AND id=? AND attempts=? AND (status='acknowledged' OR status='delivered' AND lease_until>?)`, now.UnixNano(), s.w, a, id, attempts, now.UnixNano()))
 }
 
 // PruneTerminalDeliveries deletes acknowledged and failed delivery rows older

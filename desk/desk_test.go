@@ -103,7 +103,7 @@ func TestScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.Ack(ctx, "x", o.DeliveryID, now) == nil {
+	if a.Ack(ctx, "x", o.DeliveryID, o.Attempts, now) == nil {
 		t.Fatal("foreign ack")
 	}
 	if _, err = b.Claim(ctx, "x", now); err != sql.ErrNoRows {
@@ -113,8 +113,17 @@ func TestScope(t *testing.T) {
 	if err != nil || o2.Attempts != 2 || o2.DeliveryID != o.DeliveryID {
 		t.Fatal(err)
 	}
+	// Stale attempt 1 must not acknowledge attempt 2's lease.
+	if err = b.Ack(ctx, "x", o.DeliveryID, 1, o.LeaseUntil); err != Conflict {
+		t.Fatalf("stale attempt ack = %v, want Conflict", err)
+	}
+	var st string
+	var att int
+	if err = s.db.QueryRow("SELECT status,attempts FROM desk_deliveries WHERE workspace_id='b' AND id=?", o.DeliveryID).Scan(&st, &att); err != nil || st != string(Delivered) || att != 2 {
+		t.Fatalf("after stale ack: status=%q attempts=%d err=%v", st, att, err)
+	}
 	for range 2 {
-		if err = b.Ack(ctx, "x", o.DeliveryID, o.LeaseUntil); err != nil {
+		if err = b.Ack(ctx, "x", o.DeliveryID, o2.Attempts, o.LeaseUntil); err != nil {
 			t.Fatal(err)
 		}
 	}

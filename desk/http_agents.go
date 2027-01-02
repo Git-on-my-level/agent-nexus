@@ -144,13 +144,20 @@ func agentRequest(s Scope, a Agent, r *http.Request) (any, error) {
 		}
 		return obj{"delivery": o}, err
 	case "POST /v2/{workspace}/deliveries/{id}/ack":
-		return obj{"status": Acknowledged}, s.Ack(ctx, a.ID, id, time.Now().UTC())
+		var in struct {
+			Attempts int `json:"attempts"`
+		}
+		if r.ContentLength == 0 || decode(r, &in) != nil || in.Attempts < 1 {
+			return nil, Invalid
+		}
+		return obj{"status": Acknowledged}, s.Ack(ctx, a.ID, id, in.Attempts, time.Now().UTC())
 	case "POST /v2/{workspace}/asks/{id}/relay", "POST /v2/{workspace}/asks/{id}/witness", "POST /v2/{workspace}/asks/{id}/withdraw", "POST /v2/{workspace}/tells/{id}/withdraw":
 		var in struct {
-			Answer   string `json:"answer"`
-			Evidence string `json:"evidence"`
-			Reason   string `json:"reason"`
-			Version  int64  `json:"version"`
+			Answer     string `json:"answer"`
+			Evidence   string `json:"evidence"`
+			Reason     string `json:"reason"`
+			Version    int64  `json:"version"`
+			RequestKey string `json:"request_key"`
 		}
 		if r.ContentLength != 0 && decode(r, &in) != nil {
 			return nil, Invalid
@@ -159,7 +166,7 @@ func agentRequest(s Scope, a Agent, r *http.Request) (any, error) {
 		if action == "withdraw" {
 			in.Answer = in.Reason
 		}
-		return s.Apply(ctx, ThreadID(id), Event{Actor: a, Kind: action, Body: in.Answer, Evidence: in.Evidence, Version: in.Version})
+		return s.Apply(ctx, ThreadID(id), Event{Actor: a, Kind: action, Body: in.Answer, Evidence: in.Evidence, Version: in.Version, RequestKey: in.RequestKey})
 	case "GET /v2/{workspace}/dashboards", "GET /v2/{workspace}/dashboards/{slug}", "PUT /v2/{workspace}/dashboards/{slug}", "DELETE /v2/{workspace}/dashboards/{slug}":
 		return dashboardRequest(s, r)
 	case "GET /v2/{workspace}/dashboards/{slug}/history":
