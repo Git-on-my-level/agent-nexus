@@ -10,8 +10,10 @@ import (
 	"github.com/google/uuid"
 	_ "modernc.org/sqlite"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -30,16 +32,28 @@ func (db storeDB) QueryRowContext(ctx context.Context, q string, args ...any) *s
 	return db.reads.QueryRowContext(ctx, q, args...)
 }
 
+type pickupKey struct {
+	ws     WorkspaceID
+	agent  AgentID
+	thread ThreadID
+}
+
 type SQLiteStore struct {
-	db        storeDB
-	heads     map[WorkspaceID]cachedHead
-	wal       string
-	sharedMem bool
-	seed      sync.Mutex
-	active    map[Agent]time.Time
-	mu        sync.RWMutex
-	changed   chan struct{}
-	revisions map[WorkspaceID]uint64 // thread commits since Open
+	db             storeDB
+	heads          map[WorkspaceID]cachedHead
+	wal            string
+	sharedMem      bool
+	seed           sync.Mutex
+	active         map[Agent]time.Time
+	pendingPickups map[pickupKey]int64
+	mu             sync.RWMutex
+	changed        chan struct{}
+	revisions      map[WorkspaceID]uint64 // thread commits since Open
+	writeStart     atomic.Uint64
+	writeDone      atomic.Uint64
+	closeOnce      sync.Once
+	bgCancel       context.CancelFunc
+	bgWG           sync.WaitGroup
 }
 
 func migrateWebhookSecret(tx *sql.Tx) error {
@@ -66,6 +80,7 @@ func Open(path string) (*SQLiteStore, error) {
 	for _, pragma := range []string{
 		"busy_timeout(5000)", "foreign_keys(ON)", "cache_size(-32000)",
 		"temp_store(MEMORY)", "wal_autocheckpoint(1000)", "synchronous(FULL)",
+		"journal_size_limit(67108864)",
 	} {
 		params.Add("_pragma", pragma)
 	}
@@ -78,9 +93,16 @@ func Open(path string) (*SQLiteStore, error) {
 		db.Close()
 		return nil, err
 	}
-	s := &SQLiteStore{db: storeDB{db, db}, heads: make(map[WorkspaceID]cachedHead), active: make(map[Agent]time.Time), changed: make(chan struct{}), revisions: make(map[WorkspaceID]uint64)}
+	s := &SQLiteStore{
+		db:             storeDB{db, db},
+		heads:          make(map[WorkspaceID]cachedHead),
+		active:         make(map[Agent]time.Time),
+		pendingPickups: make(map[pickupKey]int64),
+		changed:        make(chan struct{}),
+		revisions:      make(map[WorkspaceID]uint64),
+	}
 	if err := s.write(context.Background(), func(tx *sql.Tx) error {
-		if err := migrateCounts(tx); err != nil {
+		if err := ensureCountsSchema(tx); err != nil {
 			return err
 		}
 		if err := migrateDashboardHistory(tx); err != nil {
@@ -89,8 +111,16 @@ func Open(path string) (*SQLiteStore, error) {
 		if err := migrateWebhookSecret(tx); err != nil {
 			return err
 		}
-		_, err := tx.Exec("CREATE INDEX IF NOT EXISTS workspace_cursor ON desk_outbox(workspace_id,seq)")
-		return err
+		for _, ddl := range []string{
+			"CREATE INDEX IF NOT EXISTS workspace_cursor ON desk_outbox(workspace_id,seq)",
+			"CREATE INDEX IF NOT EXISTS agent_kind_cursor ON desk_outbox(workspace_id,agent_id,actor_kind,kind,seq)",
+			"CREATE INDEX IF NOT EXISTS open_mailbox ON desk_threads(workspace_id,turn,last_activity_at DESC,thread_id) WHERE closed_at IS NULL",
+		} {
+			if _, err := tx.Exec(ddl); err != nil {
+				return err
+			}
+		}
+		return nil
 	}); err != nil {
 		db.Close()
 		return nil, err
@@ -122,9 +152,83 @@ func Open(path string) (*SQLiteStore, error) {
 		// Named shared in-memory DBs have no observable WAL across handles.
 		s.sharedMem = true
 	}
+	if err := s.rebuildCounts(context.Background()); err != nil {
+		s.Close()
+		return nil, err
+	}
+	if s.wal != "" {
+		bgCtx, bgCancel := context.WithCancel(context.Background())
+		s.bgCancel = bgCancel
+		s.bgWG.Add(1)
+		go s.walCheckpointLoop(bgCtx)
+	}
 	return s, nil
 }
+
+const (
+	walCheckpointInterval = 5 * time.Minute
+	walTruncateMinBytes   = 4 << 20
+	defaultBusyTimeoutMS  = 5000
+	journalSizeLimitBytes = 67108864
+)
+
+func (s *SQLiteStore) walCheckpointLoop(ctx context.Context) {
+	defer s.bgWG.Done()
+	ticker := time.NewTicker(walCheckpointInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			var busy, logFrames, checkpointed int
+			if err := s.db.DB.QueryRowContext(ctx, "PRAGMA wal_checkpoint(PASSIVE)").Scan(&busy, &logFrames, &checkpointed); err != nil {
+				continue
+			}
+			if busy != 0 {
+				continue
+			}
+			if info, err := os.Stat(s.wal); err == nil && info.Size() > walTruncateMinBytes {
+				_, _, _, _ = s.Checkpoint(ctx)
+			}
+		}
+	}
+}
+
+// Checkpoint runs PRAGMA wal_checkpoint(TRUNCATE) with busy_timeout=0 on the
+// writer connection so SQLite shrinks the WAL file when unpinned without
+// stalling active writers behind a long read snapshot (such as online backups).
+func (s *SQLiteStore) Checkpoint(ctx context.Context) (busy, logFrames, checkpointed int, err error) {
+	conn, err := s.db.DB.Conn(ctx)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	defer func() {
+		_, _ = conn.ExecContext(context.Background(), "PRAGMA busy_timeout=5000")
+		_ = conn.Close()
+	}()
+	if _, err := conn.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
+		return 0, 0, 0, err
+	}
+	err = conn.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &logFrames, &checkpointed)
+	return
+}
+
+// WriteTx runs fn inside the store's single immediate-writer transaction pool.
+func (s *SQLiteStore) WriteTx(ctx context.Context, fn func(*sql.Tx) error) error {
+	return s.write(ctx, fn)
+}
+
+// ReadDB returns the read-only connection pool used for concurrent queries.
+func (s *SQLiteStore) ReadDB() *sql.DB { return s.db.reads }
+
 func (s *SQLiteStore) Close() error {
+	s.closeOnce.Do(func() {
+		if s.bgCancel != nil {
+			s.bgCancel()
+			s.bgWG.Wait()
+		}
+	})
 	s.mu.Lock()
 	clear(s.heads)
 	close(s.changed)
@@ -136,7 +240,37 @@ func (s *SQLiteStore) Close() error {
 	return s.db.Close()
 }
 func (s *SQLiteStore) write(ctx context.Context, f func(*sql.Tx) error) error {
+	s.writeStart.Add(1)
+	defer s.writeDone.Add(1)
 	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = f(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// writeTry runs an immediate write transaction with busy_timeout=0 so
+// best-effort background stamps return immediately instead of queuing behind
+// an active writer for 5s.
+func (s *SQLiteStore) writeTry(ctx context.Context, f func(*sql.Tx) error) error {
+	s.writeStart.Add(1)
+	defer s.writeDone.Add(1)
+	conn, err := s.db.DB.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_, _ = conn.ExecContext(context.Background(), "PRAGMA busy_timeout=5000")
+		_ = conn.Close()
+	}()
+	if _, err := conn.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
+		return err
+	}
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}

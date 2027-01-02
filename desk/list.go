@@ -39,7 +39,43 @@ func (s *scope) List(ctx context.Context, box Mailbox, after string) (Page, erro
 		return p, err
 	}
 	defer tx.Rollback()
-	const bucket = `CASE WHEN closed_at IS NOT NULL THEN 'done' WHEN tell=1 THEN 'fyi' WHEN snoozed_until>? THEN 'snoozed' WHEN turn='needs_human' OR ` + overdueSQL + ` THEN 'inbox' ELSE 'waiting' END`
+	const baseSelect = "SELECT t.last_activity_at,t.thread_id FROM desk_threads t JOIN desk_asks q USING(workspace_id,thread_id) WHERE t.workspace_id=? "
+	type branch struct {
+		where string
+		args  []any
+	}
+	branchesFor := func(w WorkspaceID) []branch {
+		switch box {
+		case "all":
+			return []branch{{args: []any{w}}}
+		case "done":
+			return []branch{{where: "AND t.closed_at IS NOT NULL ", args: []any{w}}}
+		case "fyi":
+			return []branch{{where: "AND t.closed_at IS NULL AND q.tell=1 ", args: []any{w}}}
+		case "snoozed":
+			return []branch{{where: "AND t.closed_at IS NULL AND q.tell=0 AND t.snoozed_until>? ", args: []any{w, now}}}
+		case "inbox":
+			return []branch{
+				{
+					where: "AND t.closed_at IS NULL AND t.turn='needs_human' AND coalesce(t.snoozed_until,0)<=? AND q.tell=0 ",
+					args:  []any{w, now},
+				},
+				{
+					where: "AND t.closed_at IS NULL AND t.turn='needs_agent' AND t.follow_up_due_at IS NOT NULL AND coalesce(t.snoozed_until,0)<=? AND " + overdueSQL + " AND q.tell=0 ",
+					args:  []any{w, now, now, now},
+				},
+			}
+		case "waiting":
+			return []branch{{
+				where: "AND t.closed_at IS NULL AND t.turn='needs_agent' AND coalesce(t.snoozed_until,0)<=? " +
+					"AND (t.follow_up_due_at IS NULL OR t.follow_up_due_at>?) " +
+					"AND (t.follow_up_picked_up_at IS NOT NULL OR t.follow_up_pickup_due_at IS NULL OR t.follow_up_pickup_due_at>?) " +
+					"AND q.tell=0 ",
+				args: []any{w, now, now, now},
+			}}
+		}
+		return nil
+	}
 	var workspaces []WorkspaceID
 	var keys []cursor
 	for _, w := range s.h.Workspaces {
@@ -47,31 +83,28 @@ func (s *scope) List(ctx context.Context, box Mailbox, after string) (Page, erro
 			continue
 		}
 		workspaces = append(workspaces, w)
-		query := "SELECT last_activity_at,thread_id FROM desk_threads t JOIN desk_asks USING(workspace_id,thread_id) WHERE workspace_id=? "
-		args := []any{w}
-		if box != "all" {
-			query += "AND " + bucket + "=? "
-			args = append(args, now, now, now, box)
-		}
-		if after != "" {
-			query += "AND last_activity_at<=? AND (last_activity_at<? OR (thread_id,t.workspace_id)>(?,?)) "
-			args = append(args, c.At, c.At, c.ID, c.W)
-		}
-		rows, err := tx.QueryContext(ctx, query+"ORDER BY last_activity_at DESC,thread_id LIMIT 51", args...)
-		if err != nil {
-			return p, err
-		}
-		for rows.Next() {
-			t := cursor{W: w}
-			err := rows.Scan(&t.At, &t.ID)
+		for _, br := range branchesFor(w) {
+			query := baseSelect + br.where
+			args := br.args
+			if after != "" {
+				query += "AND t.last_activity_at<=? AND (t.last_activity_at<? OR (t.thread_id,t.workspace_id)>(?,?)) "
+				args = append(args, c.At, c.At, c.ID, c.W)
+			}
+			rows, err := tx.QueryContext(ctx, query+"ORDER BY t.last_activity_at DESC,t.thread_id LIMIT 51", args...)
 			if err != nil {
-				rows.Close()
 				return p, err
 			}
-			keys = append(keys, t)
-		}
-		if err = rows.Err(); err != nil {
-			return p, err
+			for rows.Next() {
+				t := cursor{W: w}
+				if err := rows.Scan(&t.At, &t.ID); err != nil {
+					rows.Close()
+					return p, err
+				}
+				keys = append(keys, t)
+			}
+			if err = rows.Err(); err != nil {
+				return p, err
+			}
 		}
 	}
 	if err := addCounts(ctx, tx, workspaces, now, p.Counts); err != nil {

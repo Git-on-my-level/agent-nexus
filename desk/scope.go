@@ -111,10 +111,11 @@ func (s *scope) OpenAsks(ctx context.Context, after string) (OpenAsksPage, error
 		return page, err
 	}
 	defer tx.Rollback()
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM desk_threads t JOIN desk_asks q USING(workspace_id,thread_id)
-		WHERE t.workspace_id=? AND q.tell=0 AND t.closed_at IS NULL`, s.w).Scan(&page.OpenCount); err != nil {
+	counts := map[Mailbox]int{}
+	if err := addCounts(ctx, tx, []WorkspaceID{s.w}, now.UnixNano(), counts); err != nil {
 		return page, err
 	}
+	page.OpenCount = counts["inbox"] + counts["waiting"] + counts["snoozed"]
 	query := `SELECT t.thread_id,t.agent_id,t.turn,t.snoozed_until,t.last_activity_at,t.follow_up_pickup_due_at,t.follow_up_due_at,t.follow_up_picked_up_at,
 		EXISTS(SELECT 1 FROM desk_answers d WHERE d.workspace_id=t.workspace_id AND d.thread_id=t.thread_id AND d.seq>t.answer_floor),q.ask
 		FROM desk_threads t JOIN desk_asks q USING(workspace_id,thread_id)
@@ -251,8 +252,18 @@ const (
 	maxTimelineLimit     = 500
 )
 
-func loadAnswers(ctx context.Context, tx *sql.Tx, w WorkspaceID, id ThreadID, detail bool, t *Thread) error {
-	rows, err := tx.QueryContext(ctx, "SELECT seq,data FROM desk_answers WHERE workspace_id=? AND thread_id=? ORDER BY seq", w, id)
+func loadAnswers(ctx context.Context, tx *sql.Tx, w WorkspaceID, id ThreadID, detail bool, minDetailSeq int64, t *Thread) error {
+	var (
+		rows *sql.Rows
+		err  error
+	)
+	if !detail {
+		rows, err = tx.QueryContext(ctx, "SELECT seq,data FROM desk_answers WHERE workspace_id=? AND thread_id=? AND seq>? ORDER BY seq", w, id, t.answerFloor)
+	} else if minDetailSeq > 0 {
+		rows, err = tx.QueryContext(ctx, "SELECT seq,data FROM desk_answers WHERE workspace_id=? AND thread_id=? AND (seq>? OR seq>=?) ORDER BY seq", w, id, t.answerFloor, minDetailSeq)
+	} else {
+		rows, err = tx.QueryContext(ctx, "SELECT seq,data FROM desk_answers WHERE workspace_id=? AND thread_id=? ORDER BY seq", w, id)
+	}
 	if err != nil {
 		return err
 	}
@@ -288,7 +299,7 @@ func load(ctx context.Context, tx *sql.Tx, w WorkspaceID, id ThreadID, detail bo
 	if err != nil {
 		return t, err
 	}
-	if err := loadAnswers(ctx, tx, w, id, detail, &t); err != nil {
+	if err := loadAnswers(ctx, tx, w, id, detail, 0, &t); err != nil {
 		return t, err
 	}
 	if !detail {
@@ -368,9 +379,6 @@ func (s *scope) GetTail(ctx context.Context, w WorkspaceID, id ThreadID, limit i
 	if err != nil {
 		return t, err
 	}
-	if err := loadAnswers(ctx, tx, w, id, true, &t); err != nil {
-		return t, err
-	}
 	rows, err := tx.QueryContext(ctx, `SELECT seq,data FROM desk_entries
  WHERE workspace_id=? AND thread_id=? AND (?=0 OR seq<?)
  ORDER BY seq DESC LIMIT ?`, w, id, before, before, limit+1)
@@ -416,21 +424,26 @@ func (s *scope) GetTail(ctx context.Context, w WorkspaceID, id ThreadID, limit i
 			return t, err
 		}
 	}
+	var minDetailSeq int64
+	for _, e := range tail {
+		if e.seq > 1 {
+			minDetailSeq = e.seq
+			break
+		}
+	}
+	if err := loadAnswers(ctx, tx, w, id, true, minDetailSeq, &t); err != nil {
+		return t, err
+	}
 	t.Entries = tail
 	s.applySignal(&t)
 	return t, nil
 }
-func (s *scope) pollThread(ctx context.Context, w WorkspaceID, id ThreadID) (Thread, error) {
-	tx, err := s.db.reads.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return Thread{}, err
-	}
-	defer tx.Rollback()
+func (s *scope) pollThread(ctx context.Context, tx *sql.Tx, w WorkspaceID, id ThreadID) (Thread, error) {
 	t, err := scan(tx.QueryRowContext(ctx, projection+"AND thread_id=?", w, id), w)
 	if err != nil {
 		return t, err
 	}
-	if err := loadAnswers(ctx, tx, w, id, false, &t); err != nil {
+	if err := loadAnswers(ctx, tx, w, id, false, 0, &t); err != nil {
 		return t, err
 	}
 	if t.ClosedAt == nil && t.Turn == "needs_agent" && t.followUpVersion > 0 {
@@ -464,14 +477,19 @@ func (s *scope) Poll(ctx context.Context, a AgentID, ids []AskID, wait time.Dura
 	defer tick.Stop()
 	for {
 		changed := s.Changed()
+		tx, err := s.db.reads.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+		if err != nil {
+			return nil, err
+		}
 		out := []Thread{}
 		ready := false
 		for _, id := range ids {
-			t, err := s.pollThread(ctx, s.w, ThreadID(id))
+			t, err := s.pollThread(ctx, tx, s.w, ThreadID(id))
 			if err == sql.ErrNoRows {
 				continue
 			}
 			if err != nil {
+				_ = tx.Rollback()
 				return nil, err
 			}
 			if t.Agent == a && t.AskID != "" {
@@ -479,6 +497,7 @@ func (s *scope) Poll(ctx context.Context, a AgentID, ids []AskID, wait time.Dura
 				ready = ready || len(t.Answers) > 0 || t.ClosedAt != nil || t.followUpVersion > 0 || t.Expired
 			}
 		}
+		_ = tx.Rollback()
 		if ready || wait == 0 || len(out) == 0 {
 			return out, nil
 		}

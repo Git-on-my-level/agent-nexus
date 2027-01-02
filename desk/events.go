@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"math"
 	"os"
 	"slices"
 	"time"
@@ -112,6 +113,16 @@ func (s *scope) Events(ctx context.Context, agent AgentID, after *int64, wait ti
 	}
 	if len(kinds) == 0 {
 		kinds = actionable
+	} else {
+		seen := make(map[string]struct{}, len(kinds))
+		uniq := make([]string, 0, len(kinds))
+		for _, k := range kinds {
+			if _, ok := seen[k]; !ok {
+				seen[k] = struct{}{}
+				uniq = append(uniq, k)
+			}
+		}
+		kinds = uniq
 	}
 	page := EventPage{Events: []Change{}, NextPollMS: 5000}
 	if after == nil {
@@ -146,6 +157,8 @@ func (s *scope) Events(ctx context.Context, agent AgentID, after *int64, wait ti
 		}
 		if err == nil && page.NextCursor < head {
 			err = s.readEvents(ctx, agent, page.NextCursor, limit, kinds, &page)
+		} else if err == nil {
+			s.flushPickups(ctx, agent, nil)
 		}
 		if err != nil || wait == 0 || len(page.Events) > 0 || page.NextCursor > *after {
 			return page, err
@@ -199,32 +212,70 @@ func (s *scope) eventHead(ctx context.Context) (int64, error) {
 }
 
 func (s *scope) readEvents(ctx context.Context, agent AgentID, after int64, limit int, kinds []string, page *EventPage) error {
+	type rawEvent struct {
+		seq int64
+		raw []byte
+	}
+	tx, err := s.db.reads.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	cursor := after
-	kindsJSON := string(pack(kinds))
 	for {
 		remaining := limit - len(page.Events)
-		rows, err := s.db.QueryContext(ctx, `SELECT seq,data FROM desk_outbox WHERE workspace_id=? AND agent_id=? AND actor_kind='human'
- AND seq>? AND kind IN (SELECT value FROM json_each(?)) ORDER BY seq LIMIT ?`, s.w, agent, cursor, kindsJSON, remaining+1)
-		if err != nil {
-			return err
-		}
-		var scanned int
-		var lastSeq int64
-		var done bool
-		for rows.Next() {
-			scanned++
-			var seq int64
-			var raw []byte
-			if err = rows.Scan(&seq, &raw); err != nil {
+		need := remaining + 1
+		var batch []rawEvent
+		safeMax := int64(math.MaxInt64)
+		for _, kind := range kinds {
+			rows, err := tx.QueryContext(ctx, `SELECT seq,data FROM desk_outbox INDEXED BY agent_kind_cursor
+ WHERE workspace_id=? AND agent_id=? AND actor_kind='human' AND kind=? AND seq>?
+ ORDER BY seq LIMIT ?`, s.w, agent, kind, cursor, need)
+			if err != nil {
+				return err
+			}
+			var count int
+			var lastSeq int64
+			for rows.Next() {
+				count++
+				var r rawEvent
+				if err = rows.Scan(&r.seq, &r.raw); err != nil {
+					rows.Close()
+					return err
+				}
+				lastSeq = r.seq
+				batch = append(batch, r)
+			}
+			if err = rows.Err(); err != nil {
 				rows.Close()
 				return err
 			}
-			lastSeq = seq
+			if err = rows.Close(); err != nil {
+				return err
+			}
+			if count == need && lastSeq < safeMax {
+				safeMax = lastSeq
+			}
+		}
+		slices.SortFunc(batch, func(a, b rawEvent) int {
+			if a.seq < b.seq {
+				return -1
+			}
+			if a.seq > b.seq {
+				return 1
+			}
+			return 0
+		})
+		var done bool
+		for _, item := range batch {
+			if item.seq > safeMax {
+				break
+			}
 			var e Change
-			if err = json.Unmarshal(raw, &e); err != nil {
+			if err := json.Unmarshal(item.raw, &e); err != nil {
 				// Skip a corrupt outbox blob and advance past its seq so one bad row cannot stick the feed.
 				if len(page.Events) < limit {
-					page.NextCursor = seq
+					page.NextCursor = item.seq
 				}
 				continue
 			}
@@ -239,35 +290,85 @@ func (s *scope) readEvents(ctx context.Context, agent AgentID, after int64, limi
 			page.Events = append(page.Events, e)
 			page.NextCursor = e.Seq
 		}
-		if err = rows.Err(); err != nil {
-			rows.Close()
-			return err
-		}
-		if err = rows.Close(); err != nil {
-			return err
-		}
-		if done || scanned < remaining+1 {
+		if done || safeMax == math.MaxInt64 {
 			break
 		}
-		cursor = lastSeq
+		cursor = safeMax
 	}
-	if !slices.ContainsFunc(page.Events, func(e Change) bool { return e.Kind == "reply" }) {
-		return nil
-	}
-	// Best-effort pickup timestamp; never discard an already-read page if the writer is busy.
-	_ = s.write(ctx, func(tx *sql.Tx) error {
-		now := time.Now()
-		for _, e := range page.Events {
-			if e.Kind != "reply" {
-				continue
+	_ = tx.Rollback()
+	// Collect latest reply version per thread on this page.
+	var replyVersions map[ThreadID]int64
+	for _, e := range page.Events {
+		if e.Kind == "reply" {
+			if replyVersions == nil {
+				replyVersions = map[ThreadID]int64{}
 			}
-			// A replay of an older reply cannot acknowledge a newer follow-up.
-			if _, err := tx.Exec(`UPDATE desk_threads SET follow_up_picked_up_at=? WHERE workspace_id=? AND agent_id=? AND thread_id=?
- AND closed_at IS NULL AND turn='needs_agent' AND follow_up_version=? AND follow_up_picked_up_at IS NULL`, now.UnixNano(), s.w, agent, e.ID, e.Version); err != nil {
-				return err
+			if e.Version > replyVersions[e.ID] {
+				replyVersions[e.ID] = e.Version
 			}
 		}
-		return nil
-	})
+	}
+	s.flushPickups(ctx, agent, replyVersions)
 	return nil
+}
+
+// flushPickups stamps follow_up_picked_up_at with busy_timeout=0 so a busy
+// writer never stalls /events. Any stamp skipped due to contention is queued
+// in memory and retried on subsequent polls even after the client advances its
+// event cursor past the reply.
+func (s *scope) flushPickups(ctx context.Context, agent AgentID, fresh map[ThreadID]int64) {
+	s.mu.Lock()
+	var merged map[ThreadID]int64
+	for k, ver := range s.pendingPickups {
+		if k.ws == s.w && k.agent == agent {
+			if merged == nil {
+				merged = map[ThreadID]int64{}
+			}
+			merged[k.thread] = ver
+		}
+	}
+	for tid, ver := range fresh {
+		if merged == nil {
+			merged = map[ThreadID]int64{}
+		}
+		if ver > merged[tid] {
+			merged[tid] = ver
+		}
+	}
+	s.mu.Unlock()
+	if len(merged) == 0 {
+		return
+	}
+	pairs := make([][2]any, 0, len(merged))
+	for tid, ver := range merged {
+		pairs = append(pairs, [2]any{string(tid), ver})
+	}
+	pairsJSON := string(pack(pairs))
+	err := s.writeTry(ctx, func(tx *sql.Tx) error {
+		now := time.Now().UnixNano()
+		_, err := tx.Exec(`UPDATE desk_threads SET follow_up_picked_up_at=?
+ WHERE workspace_id=? AND agent_id=? AND closed_at IS NULL AND turn='needs_agent'
+ AND follow_up_picked_up_at IS NULL
+ AND thread_id IN (SELECT json_extract(value,'$[0]') FROM json_each(?))
+ AND EXISTS (SELECT 1 FROM json_each(?) j WHERE thread_id=json_extract(j.value,'$[0]') AND follow_up_version=json_extract(j.value,'$[1]'))`,
+			now, s.w, agent, pairsJSON, pairsJSON)
+		return err
+	})
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err == nil {
+		for tid, ver := range merged {
+			k := pickupKey{ws: s.w, agent: agent, thread: tid}
+			if cur, ok := s.pendingPickups[k]; ok && cur <= ver {
+				delete(s.pendingPickups, k)
+			}
+		}
+		return
+	}
+	for tid, ver := range merged {
+		k := pickupKey{ws: s.w, agent: agent, thread: tid}
+		if ver > s.pendingPickups[k] {
+			s.pendingPickups[k] = ver
+		}
+	}
 }
