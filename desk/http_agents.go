@@ -2,7 +2,9 @@ package desk
 
 import (
 	"database/sql"
+	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -112,8 +114,12 @@ func agentRequest(s Scope, a Agent, r *http.Request) (any, error) {
 			}
 		}
 		threads, err := s.Poll(ctx, a.ID, ids, wait)
+		if err != nil {
+			return nil, err
+		}
 		list := []obj{}
 		for _, t := range threads {
+			ids = slices.DeleteFunc(ids, func(id AskID) bool { return id == t.AskID })
 			row := obj{"ask_id": t.AskID, "thread_id": t.ID, "closed_at": t.ClosedAt, "close_reason": t.CloseReason, "version": t.Version, "proposal_revision": t.ProposalRevision, "expired": t.Expired}
 			if t.ClosedAt == nil && t.Turn == "needs_agent" && t.followUpVersion > 0 {
 				var e *Entry
@@ -131,18 +137,38 @@ func agentRequest(s Scope, a Agent, r *http.Request) (any, error) {
 			}
 			list = append(list, row)
 		}
-		return obj{"asks": list}, err
+		out := obj{"asks": list}
+		if len(ids) > 0 {
+			// Unknown, or another agent's. The caller's other asks still count.
+			out["missing_ids"] = ids
+		}
+		return out, nil
 	case "GET /v2/{workspace}/asks/open-count":
 		n, err := s.Count(ctx, a.ID)
-		return obj{"open_count": n}, err
+		if err != nil {
+			return nil, err
+		}
+		failed, err := s.FailedDeliveries(ctx, a.ID, time.Now().UTC())
+		return obj{"open_count": n, "failed_deliveries": failed}, err
 	case "GET /v2/{workspace}/asks/open":
 		return s.OpenAsks(ctx, q.Get("cursor"))
 	case "POST /v2/{workspace}/deliveries/claim":
-		o, err := s.Claim(ctx, a.ID, time.Now().UTC())
-		if err == sql.ErrNoRows {
-			return obj{"delivery": nil}, nil
+		now := time.Now().UTC()
+		o, err := s.Claim(ctx, a.ID, now)
+		if err != nil && err != sql.ErrNoRows {
+			return nil, err
 		}
-		return obj{"delivery": o}, err
+		out := obj{"delivery": nil}
+		if err == nil {
+			out["delivery"] = o
+		}
+		out["failed_deliveries"], err = s.FailedDeliveries(ctx, a.ID, now)
+		if err != nil {
+			// The claim is committed, so hand it over without the count.
+			slog.ErrorContext(ctx, "count failed desk deliveries", "workspace_id", a.Workspace, "agent_id", a.ID, "error", err)
+			delete(out, "failed_deliveries")
+		}
+		return out, nil
 	case "POST /v2/{workspace}/deliveries/{id}/ack":
 		var in struct {
 			Attempts int `json:"attempts"`
