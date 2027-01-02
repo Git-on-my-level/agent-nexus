@@ -310,6 +310,9 @@ func (s *scope) Get(ctx context.Context, w WorkspaceID, id ThreadID) (Thread, er
 	}
 	return t, err
 }
+
+// Poll returns the caller's asks among ids. When none of them is one, waiting
+// could never end, so it fails like Get does for the first id.
 func (s *scope) Poll(ctx context.Context, a AgentID, ids []AskID, wait time.Duration) ([]Thread, error) {
 	if !s.agent() {
 		return nil, Forbidden
@@ -325,20 +328,30 @@ func (s *scope) Poll(ctx context.Context, a AgentID, ids []AskID, wait time.Dura
 		changed := s.Changed()
 		out := []Thread{}
 		ready := false
+		var missing error
 		for _, id := range ids {
 			t, err := s.Get(ctx, s.w, ThreadID(id))
-			if err == sql.ErrNoRows {
+			if err == nil && t.Agent != a {
+				err = Forbidden
+			} else if err == nil && t.AskID == "" {
+				err = sql.ErrNoRows
+			}
+			if err == sql.ErrNoRows || err == Forbidden {
+				if missing == nil {
+					missing = err
+				}
 				continue
 			}
 			if err != nil {
 				return nil, err
 			}
-			if t.Agent == a && t.AskID != "" {
-				out = append(out, t)
-				ready = ready || len(t.Answers) > 0 || t.ClosedAt != nil || t.followUpVersion > 0 || t.Expired
-			}
+			out = append(out, t)
+			ready = ready || len(t.Answers) > 0 || t.ClosedAt != nil || t.followUpVersion > 0 || t.Expired
 		}
-		if ready || wait == 0 || len(out) == 0 {
+		if len(out) == 0 {
+			return nil, missing
+		}
+		if ready || wait == 0 {
 			return out, nil
 		}
 		select {

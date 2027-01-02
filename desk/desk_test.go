@@ -83,7 +83,7 @@ func TestScope(t *testing.T) {
 	if n, err := a.Count(ctx, "x"); n != 0 || err != nil {
 		t.Fatal(n, err)
 	}
-	if rows, err := a.Poll(ctx, "x", []AskID{r.AskID}, 0); len(rows) != 0 || err != nil {
+	if rows, err := a.Poll(ctx, "x", []AskID{r.AskID}, time.Second); len(rows) != 0 || err != sql.ErrNoRows {
 		t.Fatal(err)
 	}
 	if _, err = a.Apply(ctx, r.ID, Event{Kind: "withdraw", Actor: Agent{"x", "a"}}); err != sql.ErrNoRows {
