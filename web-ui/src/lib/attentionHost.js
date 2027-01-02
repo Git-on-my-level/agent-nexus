@@ -37,6 +37,8 @@ export function navLinks(items) {
  * across accounts AND inboxes on the origin. Bind the client to that identity.
  * @param {{client: object, principalKey: string,
  * resolveSubjectLink?: (ref: string) => string|null,
+ * resolveDashboardLink?: (link: {workspace: string, slug: string,
+ * label: string, panel_id: string, entity: string}) => string,
  * me?: {name: string, initials: string, secondary?: string},
  * primaryNav?: Array<{href:string,label:string,icon?:string}>,
  * navItems?: Array<{href:string,label:string,icon?:string}>,
@@ -62,6 +64,7 @@ export function createAttentionHost(host) {
     links: {
       externalOnly: true,
       subject: (ref) => externalLink(host.resolveSubjectLink?.(ref)),
+      dashboard: host.resolveDashboardLink,
     },
     onCorrectAnswer: host.onCorrectAnswer,
     durableDraft: (node, target) =>

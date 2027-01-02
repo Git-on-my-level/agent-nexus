@@ -70,6 +70,9 @@ func Open(path string) (*SQLiteStore, error) {
 		if err := migrateCounts(tx); err != nil {
 			return err
 		}
+		if err := migrateDashboardHistory(tx); err != nil {
+			return err
+		}
 		_, err := tx.Exec("CREATE INDEX IF NOT EXISTS workspace_cursor ON desk_outbox(workspace_id,seq)")
 		return err
 	}); err != nil {

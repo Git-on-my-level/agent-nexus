@@ -1,15 +1,22 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
+  import { dashboardLinks } from "$lib/askVisuals.js";
   import { blockList, refChips, reviewLinks } from "$lib/inboxDecisionModel.js";
 
   /**
    * Where the ask points: the work it blocks, typed workspace refs (cards,
-   * docs, events, rulings) as chips, and external review links. Each typed
+   * docs, events, rulings) as chips, dashboards, and external review links. Each typed
    * ref links through the workspace's ref route when one is given.
    *
-   * @type {{ entry: any, refHref?: ((ref: string) => string) | null, skip?: string[] }}
+   * @type {{ entry: any, refHref?: ((ref: string) => string) | null, skip?: string[], dashboardHref?: ((link: object) => string) | null, workspace?: string }}
    */
-  let { entry, refHref = null, skip = [] } = $props();
+  let {
+    entry,
+    refHref = null,
+    skip = [],
+    dashboardHref = null,
+    workspace = "",
+  } = $props();
 
   const blocks = $derived(blockList(entry));
   const titles = $derived(
@@ -20,6 +27,9 @@
       skip: [...skip, ...blocks.items.map((b) => b.ref)],
       titles,
     }),
+  );
+  const dashboards = $derived(
+    dashboardLinks(entry, { workspace, resolve: dashboardHref }),
   );
   const external = $derived(reviewLinks(entry));
   const href = (ref) => (refHref ? refHref(ref) : "");
@@ -61,6 +71,22 @@
         <span class="ref-chip" title={c.ref} data-ref-kind={c.kind}
           ><Icon name={c.icon} /><span class="ref-chip-kind">{c.label}</span
           ><span>{c.title}</span></span
+        >
+      {/if}
+    {/each}
+  </div>
+{/if}
+{#if dashboards.length}
+  <div class="ask-links" data-ask-dashboards>
+    <span class="ask-links-label">Dashboards</span>
+    {#each dashboards as d (d.key)}
+      {#if d.attributes}
+        <a class="ref-chip" {...d.attributes} title={d.title}
+          ><Icon name="dashboard" /><span>{d.label}</span></a
+        >
+      {:else}
+        <span class="ref-chip" title={d.title}
+          ><Icon name="dashboard" /><span>{d.label}</span></span
         >
       {/if}
     {/each}

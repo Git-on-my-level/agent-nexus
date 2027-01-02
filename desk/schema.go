@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS desk_deliveries(workspace_id TEXT,id TEXT,agent_id TE
 CREATE INDEX IF NOT EXISTS due ON desk_deliveries(status,next_attempt_at);
 CREATE INDEX IF NOT EXISTS claim ON desk_deliveries(workspace_id,agent_id,status,next_attempt_at);
 CREATE TABLE IF NOT EXISTS desk_dashboards(workspace_id TEXT,slug TEXT,generation INTEGER,valid_until TEXT,observed_at TEXT,report BLOB,PRIMARY KEY(workspace_id,slug));
+CREATE TABLE IF NOT EXISTS dashboard_history(workspace TEXT,slug TEXT,generation INTEGER,observed_at TEXT,valid_until TEXT,report BLOB,PRIMARY KEY(workspace,slug,generation));
 `
 
 // Keep the original table keys and outbox triggers intact. Old outbox

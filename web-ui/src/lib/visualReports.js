@@ -1,3 +1,4 @@
+import { safeInternalPath } from "./internalLinks.js";
 import { reviewDeadline } from "./visualReportReview.js";
 export {
   reviewDeadlineMillis,
@@ -670,10 +671,10 @@ function validateReport(report) {
                   enumeration(cell.tone, `${cellPath}.tone`, cellTones);
               } else if (hasLink) {
                 if (!record(cell, cellPath, ["link", "label"])) return;
-                if (!safeHttpsReportUrl(cell.link))
+                if (!safeInternalPath(cell.link) && !safeHttpsReportUrl(cell.link))
                   add(
                     `${cellPath}.link`,
-                    "must be an absolute HTTPS URL without credentials",
+                    "must be an absolute HTTPS URL without credentials, or a same-origin ANX inbox or dashboard path",
                   );
                 string(cell.label, `${cellPath}.label`, 80, false);
               }

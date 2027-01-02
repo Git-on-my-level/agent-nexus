@@ -71,8 +71,8 @@ func (q Ask) findings() []LintFinding {
 // idempotency keys or changing the previous proposal.
 func intake(tx *sql.Tx, a Agent, q *Ask, now time.Time) error {
 	q.normalize()
-	if !q.valid() {
-		return Invalid
+	if err := q.check(); err != nil {
+		return err
 	}
 	q.LintWarnings = q.findings()
 	if len(q.LintWarnings) == 0 {

@@ -5,7 +5,10 @@ exponent spellings in raw JSON. `summaries.json` fixes the shared Markdown summa
 checklist progress and Needs projection, including fence character/length rules,
 list-container indentation, and empty final checkboxes.
 
-Go tests exercise all three files, including text and structured report parsing.
+`internal-links.json` fixes which same-origin ANX paths a link cell accepts. Both
+validators read it.
+
+Go tests exercise all four files, including text and structured report parsing.
 The CLI forwarding package also reads the report corpus. The CI conformance runner
 compares the production Go validator with `web-ui/src/lib/visualReports.js` over
 all report cases, and checks browser query acceptance. Both validators must match

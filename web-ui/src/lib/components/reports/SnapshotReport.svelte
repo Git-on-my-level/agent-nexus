@@ -1,9 +1,15 @@
 <script>
+  import { onMount, tick } from "svelte";
   import { fromAction } from "svelte/attachments";
   import { revealInRow } from "$lib/actions/revealInRow.js";
   import { scrollEdges } from "$lib/actions/scrollEdges.js";
   import Icon from "$lib/components/ui/Icon.svelte";
   import { provideReportFocus } from "$lib/reportFocus.svelte.js";
+  import {
+    reportDeepLink,
+    revealPanel,
+    switchesShowing,
+  } from "$lib/reportDeepLink.js";
   import { commonSnapshotProvenance } from "$lib/reportSources.js";
   import DataPanel from "./DataPanel.svelte";
   import { PANEL_FIT_WIDTH } from "./panelFit.js";
@@ -14,7 +20,13 @@
     layoutHasVisiblePanels,
   } from "./reportLayout.js";
 
-  let { report, now = Date.now() } = $props();
+  /**
+   * `pinEntity` starts with that entity pinned. Without the prop, the page's
+   * `?entity=` applies. `#panel_id` scrolls to a panel when the report opens.
+   */
+  let { report, now = Date.now(), pinEntity = undefined } = $props();
+  const deepLink = reportDeepLink();
+  let root = $state();
   const reportFocus = provideReportFocus();
   let lastFocusReport = null;
   $effect(() => {
@@ -24,7 +36,19 @@
     }
     lastFocusReport = current;
   });
+  // Runs after the reset above, so a host can change both props together.
+  $effect(() => {
+    const entity = pinEntity ?? deepLink.entity;
+    if (entity) reportFocus.pinEntity(entity);
+  });
   let switchOverrides = $state.raw({ forReport: null, byId: {} });
+  onMount(async () => {
+    if (!report.panels.some((panel) => panel.id === deepLink.panelId)) return;
+    const byId = switchesShowing(report.layout, deepLink.panelId);
+    if (byId) switchOverrides = { forReport: report, byId };
+    await tick();
+    revealPanel(root, deepLink.panelId);
+  });
   let panels = $derived(
     new Map(report.panels.map((panel) => [panel.id, panel])),
   );
@@ -191,7 +215,7 @@
   }}
 />
 
-<section aria-label="Snapshot report">
+<section aria-label="Snapshot report" bind:this={root}>
   {#if reportFocus.pinnedEntity}
     {@const pinnedColor = reportFocus.colorFor(reportFocus.pinnedEntity)}
     <div class="report-pinned-bar" role="status" aria-live="polite">

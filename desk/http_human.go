@@ -15,6 +15,9 @@ func (h api) human(x Human, w WorkspaceID, r *http.Request) (any, error) {
 	if r.Pattern == "GET /v2/{workspace}/dashboards/{slug}" {
 		return dashboardRequest(h.ForHuman(x.ID, ws), r)
 	}
+	if r.Pattern == "GET /v2/{workspace}/dashboards/{slug}/history" {
+		return dashboardHistoryRequest(h.ForHuman(x.ID, ws), r)
+	}
 	if r.Pattern == "POST /account/inbox" {
 		ws = x.Workspaces
 	} else if !strings.Contains(r.Pattern, "/inbox/threads") {
@@ -132,6 +135,7 @@ func detail(t Thread, roster []Agent) obj {
 			row["expires_at"] = q.ExpiresAt
 			row["expired"] = t.Expired
 			row["evidence"] = q.Evidence
+			addVisuals(row, t)
 			if len(q.LintWarnings) > 0 {
 				row["lint_warnings"] = q.LintWarnings
 			}
@@ -221,7 +225,7 @@ func summary(t Thread) obj {
 		"follow_up_pickup_due_at": t.FollowUpPickupDueAt, "follow_up_due_at": t.FollowUpDueAt, "follow_up_picked_up_at": t.FollowUpPickedUpAt,
 		"overdue_reason": t.OverdueReason, "close_reason": t.CloseReason, "closed_at": t.ClosedAt, "if_no_answer": t.Ask.IfNoAnswer, "expires_at": t.Ask.ExpiresAt,
 		"expired": t.Expired, "evidence": t.Ask.Evidence, "options": t.Ask.Options,
-		"thread_id": t.ID, "workspace_id": t.Workspace, "ref": "thread:" + string(t.ID), "subject": t.Ask.Title, "subject_ref": t.Ask.Subject, "mailbox": t.Mailbox(now), "turn": t.Turn, "unread": open, "turn_count": t.Version, "version": t.Version, "owner_agent": owner(t), "last_actor": t.Last.Actor, "last_activity_at": t.Last.At, "last_preview": t.Last.Body, "priority": "normal", "decide_by": nil, "overdue_for_seconds": 0, "snoozed_until": t.SnoozedUntil, "has_open_proposal": open, "open_inbox_item_id": item, "stakes": nil, "blocks_count": 0, "subject_item": nil, "spawned_from": nil, "delivery": nil}
+		"thread_id": t.ID, "workspace_id": t.Workspace, "ref": "thread:" + string(t.ID), "subject": t.Ask.Title, "subject_ref": t.Ask.Subject, "mailbox": t.Mailbox(now), "turn": t.Turn, "unread": open, "turn_count": t.Version, "version": t.Version, "owner_agent": owner(t), "last_actor": t.Last.Actor, "last_activity_at": t.Last.At, "last_preview": t.Last.Body, "priority": askPriority, "decide_by": nil, "overdue_for_seconds": 0, "snoozed_until": t.SnoozedUntil, "has_open_proposal": open, "open_inbox_item_id": item, "stakes": nil, "blocks_count": 0, "subject_item": nil, "spawned_from": nil, "delivery": nil}
 	if len(t.Ask.LintWarnings) > 0 {
 		out["lint_warnings"] = t.Ask.LintWarnings
 	}

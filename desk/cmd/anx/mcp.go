@@ -37,6 +37,12 @@ func toolList() []object {
 		p["options"] = array(options)
 		p["evidence"] = array(fields("label value"))
 		p["review_links"] = array(fields("label url kind"))
+		links := array(fields("workspace slug label panel_id entity"))
+		links["maxItems"] = 6
+		links["description"] = "Dashboards to open from the ask. Workspace defaults to the ask's own."
+		p["dashboard_links"] = links
+		p["visuals"] = object{"type": "array", "maxItems": 4, "items": object{"type": "object"},
+			"description": "Visual report panels shown inside the ask. Each needs type, title and static data, such as metric-strip, chart, table, callout or explanation."}
 		return p
 	}
 	ask := proposal()

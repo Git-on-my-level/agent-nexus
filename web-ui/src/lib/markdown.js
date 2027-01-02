@@ -4,6 +4,7 @@ import { Marked } from "marked";
 // `refText.js`, not `refResolve.js`: the resolve module reaches for
 // `workspacePath` and so for `$app/paths`, and this file is imported straight
 // into plain Node by `scripts/check-visual-report-conformance.mjs`.
+import { internalLinkAttributes } from "./internalLinks.js";
 import { classifyWorkUrl, tokenizeRefText } from "./refText.js";
 
 const marked = new Marked({
@@ -334,6 +335,15 @@ function isAllowedMarkdownImageSrc(value) {
 }
 
 DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+  if (node?.nodeName === "A") {
+    const internal = internalLinkAttributes(node.getAttribute("href"));
+    if (internal) {
+      node.removeAttribute("target");
+      for (const [name, value] of Object.entries(internal))
+        node.setAttribute(name, value);
+    }
+    return;
+  }
   if (node?.nodeName !== "IMG") return;
 
   const src = node.getAttribute("src");
@@ -346,6 +356,8 @@ function sanitizeHtml(html) {
   const sanitized = DOMPurify.sanitize(html, purifyConfig);
 
   return sanitized.replace(/<a\b([^>]*)>/gi, (match, attrs) => {
+    // Set by the hook above; an author's own data attributes are stripped.
+    if (attrs.includes('data-anx-internal-link="true"')) return match;
     let updated = attrs;
 
     if (!/\brel\s*=/.test(updated)) {

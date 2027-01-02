@@ -27,6 +27,7 @@ type Scope interface {
 	Put(context.Context, DashboardSnapshot) error
 	DeleteDashboard(context.Context, string) (bool, error)
 	Dashboards(context.Context, string) ([]DashboardSnapshot, error)
+	DashboardHistory(context.Context, string, int) ([]DashboardSnapshot, error)
 }
 type Page struct {
 	Threads []Thread

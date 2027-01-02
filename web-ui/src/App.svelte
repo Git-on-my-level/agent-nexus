@@ -8,13 +8,21 @@
 
   onMount(() => theme.start());
 
-  const slug = new URLSearchParams(location.search).get("dashboard");
-  let workspace = $state("local");
+  const query = new URLSearchParams(location.search);
+  const slug = query.get("dashboard");
+  let workspace = $state(query.get("workspace") || "local");
   let token = $state("");
   let host = $state(null);
   let report = $state(null);
   let busy = $state(false);
   let error = $state("");
+
+  // This page serves dashboards itself, without the hosted routes.
+  function resolveDashboardLink({ workspace, slug, entity, panel_id }) {
+    const query = new URLSearchParams({ dashboard: slug, workspace });
+    if (entity) query.set("entity", entity);
+    return `/?${query}` + (panel_id ? `#${encodeURIComponent(panel_id)}` : "");
+  }
 
   async function connect(event) {
     event.preventDefault();
@@ -32,7 +40,7 @@
         await client.list();
         const bytes = new TextEncoder().encode(JSON.stringify([workspace, token]));
         const principalKey = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))).join("-");
-        host = { client, principalKey };
+        host = { client, principalKey, resolveDashboardLink };
       }
       token = "";
     } catch {

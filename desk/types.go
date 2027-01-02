@@ -69,6 +69,10 @@ type Ask struct {
 	Options         []Option        `json:"options"`
 	Links           []ReviewLink    `json:"review_links"`
 	Webhook         string          `json:"webhook_url,omitempty"`
+	// Omit both when empty, so request hashes stored before they existed
+	// still match a retry.
+	DashboardLinks []DashboardLink   `json:"dashboard_links,omitempty"`
+	Visuals        []json.RawMessage `json:"visuals,omitempty"`
 }
 type Answer struct {
 	OptionID         string    `json:"option_id,omitempty"`

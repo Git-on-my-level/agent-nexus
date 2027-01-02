@@ -75,6 +75,12 @@ type OpenAsk struct {
 	Expired        bool       `json:"expired"`
 	ExpiresAt      *time.Time `json:"expires_at,omitempty"`
 	LastActivityAt time.Time  `json:"last_activity_at"`
+
+	WorkspaceID       WorkspaceID `json:"workspace_id"`
+	Priority          string      `json:"priority"`
+	RecommendedOption string      `json:"recommended_option,omitempty"`
+	OptionsCount      int         `json:"options_count"`
+	InboxPath         string      `json:"inbox_path"`
 }
 
 type OpenAsksPage struct {
@@ -143,6 +149,7 @@ func (s *scope) OpenAsks(ctx context.Context, after string) (OpenAsksPage, error
 		if err := json.Unmarshal(rawAsk, &q); err != nil {
 			return page, err
 		}
+		q.normalize()
 		instant := func(n *int64) *time.Time {
 			if n == nil {
 				return nil
@@ -170,6 +177,12 @@ func (s *scope) OpenAsks(ctx context.Context, after string) (OpenAsksPage, error
 				Expired:        t.Expired,
 				ExpiresAt:      q.ExpiresAt,
 				LastActivityAt: time.Unix(0, lastAt).UTC(),
+
+				WorkspaceID:       s.w,
+				Priority:          askPriority,
+				RecommendedOption: q.recommendedLabel(),
+				OptionsCount:      len(q.Options),
+				InboxPath:         inboxPath(s.w, tid),
 			},
 		})
 	}

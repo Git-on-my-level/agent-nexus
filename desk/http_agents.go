@@ -151,6 +151,8 @@ func agentRequest(s Scope, a Agent, r *http.Request) (any, error) {
 		return s.Apply(ctx, ThreadID(id), Event{Actor: a, Kind: action, Body: in.Answer, Evidence: in.Evidence, Version: in.Version})
 	case "GET /v2/{workspace}/dashboards", "GET /v2/{workspace}/dashboards/{slug}", "PUT /v2/{workspace}/dashboards/{slug}", "DELETE /v2/{workspace}/dashboards/{slug}":
 		return dashboardRequest(s, r)
+	case "GET /v2/{workspace}/dashboards/{slug}/history":
+		return dashboardHistoryRequest(s, r)
 	}
 	return nil, Forbidden
 }
