@@ -69,6 +69,8 @@ type Ask struct {
 	Options         []Option        `json:"options"`
 	Links           []ReviewLink    `json:"review_links"`
 	Webhook         string          `json:"webhook_url,omitempty"`
+	Attachments     []AttachmentRef `json:"attachments,omitempty"`
+	Items           []ChecklistItem `json:"items,omitempty"`
 }
 type Answer struct {
 	OptionID         string    `json:"option_id,omitempty"`
@@ -81,6 +83,8 @@ type Answer struct {
 	Witness          AgentID   `json:"witness,omitempty"`
 	Human            HumanID   `json:"human,omitempty"`
 	At               time.Time `json:"created_at"`
+
+	ItemVerdicts map[string]string `json:"item_verdicts,omitempty"`
 }
 type Entry struct {
 	Kind  string        `json:"kind"`
@@ -140,6 +144,8 @@ type Event struct {
 	Body, Evidence     string
 	Until              time.Time
 	Version            int64
+
+	ItemVerdicts map[string]string `json:"item_verdicts,omitempty"`
 }
 type Effect struct {
 	Kind   string  `json:"kind"`

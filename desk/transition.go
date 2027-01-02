@@ -2,6 +2,7 @@ package desk
 
 import (
 	"errors"
+	"maps"
 	"strings"
 	"time"
 )
@@ -45,7 +46,7 @@ func Transition(t Thread, e Event) (Thread, []Effect, error) {
 			return t, nil, Forbidden
 		}
 		e.Kind = "reply"
-		if t.AskID != "" && old.Assurance != Direct && len(t.Ask.Options) == 0 && strings.TrimSpace(t.Ask.Recommendation) == "" {
+		if t.AskID != "" && old.Assurance != Direct && len(t.Ask.Options) == 0 && len(t.Ask.Items) == 0 && strings.TrimSpace(t.Ask.Recommendation) == "" {
 			e.Kind = "decide"
 		}
 	}
@@ -144,6 +145,17 @@ func Transition(t Thread, e Event) (Thread, []Effect, error) {
 			if !found {
 				return t, nil, Invalid
 			}
+		}
+		if e.ItemVerdicts != nil {
+			summary, err := checkVerdicts(t.Ask.Items, e.ItemVerdicts)
+			if err != nil {
+				return t, nil, err
+			}
+			if body == "" {
+				body = summary
+				ans.Text = body
+			}
+			ans.ItemVerdicts = maps.Clone(e.ItemVerdicts)
 		}
 		ans.OptionID, ans.Comment = e.OptionID, e.Comment
 		ans.Assurance, ans.Human = Direct, h.ID

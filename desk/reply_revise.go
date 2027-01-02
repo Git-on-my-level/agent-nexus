@@ -24,6 +24,9 @@ type revision struct {
 	SupportsReplies *bool           `json:"supports_replies"`
 	Evidence        *[]EvidenceItem `json:"evidence"`
 	Links           *[]ReviewLink   `json:"review_links"`
+	// Omit unset fields so retries hashed by an earlier version still match.
+	Attachments *[]AttachmentRef `json:"attachments,omitempty"`
+	Items       *[]ChecklistItem `json:"items,omitempty"`
 }
 
 func assign[T any](dst *T, src *T) {
@@ -46,6 +49,8 @@ func (r revision) merge(q Ask) Ask {
 	assign(&q.SupportsReplies, r.SupportsReplies)
 	assign(&q.Evidence, r.Evidence)
 	assign(&q.Links, r.Links)
+	assign(&q.Attachments, r.Attachments)
+	assign(&q.Items, r.Items)
 	if r.ExpiresAt != nil {
 		q.ExpiresAt = nil
 		json.Unmarshal(r.ExpiresAt, &q.ExpiresAt)

@@ -26,6 +26,7 @@ import {
   decisionOptions,
   isCoreAction,
 } from "./inboxDecisionModel.js";
+import { checklistBody, verdictCounts, verdictDraftKey } from "./inboxChecklist.js";
 import {
   decideDestination,
   movedCopy,
@@ -468,6 +469,43 @@ export function createInboxActions(store) {
     });
   }
 
+  /** Seal one verdict per checklist item. The caller checks completeness. */
+  async function decideItems(key, proposal, verdicts, comment = "") {
+    if (!proposal?.inbox_item_id || store.picks[proposal.id] !== undefined)
+      return null;
+    const { workspaceKey, threadId } = splitRowKey(key);
+    const text = String(comment ?? "").trim();
+    const summary = `Checklist: ${verdictCounts(verdicts)}`;
+    // No option is chosen; a held pick only marks the proposal as decided.
+    store.picks = { ...store.picks, [proposal.id]: -1 };
+    const detail = await heldSend({
+      key,
+      action: "decide",
+      proposalId: proposal.id,
+      text: text ? `${summary}\n\n${text}` : summary,
+      restoreDraft: text,
+      clearsDraft: Boolean(text),
+      optimistic: decideDestination({ desk: isDeskWorkspace(store, workspaceKey) }),
+      onJournaled: () => {
+        if (text) store.setDraft(key, "");
+      },
+      body: checklistBody(proposal, { ...verdicts }, {
+        note: text,
+        toActorId: store.recipientFor(key)?.id ?? "",
+        proposalRevision:
+          store.details[key]?.detail?.thread?.proposal_revision,
+        requestKey: newRequestKey(),
+      }),
+      send: (b) => store.clientFor(key).decide(threadId, b),
+    });
+    if (detail) {
+      const drafts = { ...store.itemVerdicts };
+      delete drafts[verdictDraftKey(proposal)];
+      store.itemVerdicts = drafts;
+    }
+    return detail;
+  }
+
   /** Resend a failed item with its original body and key. */
   function retry(banner = store.banner) {
     const r = banner?.retry;
@@ -658,7 +696,12 @@ export function createInboxActions(store) {
         }[rec.action];
         if (!send) continue;
         const text =
-          rec.body?.body || rec.body?.note || rec.body?.response_text || "";
+          rec.body?.body ||
+          rec.body?.note ||
+          rec.body?.response_text ||
+          (rec.body?.item_verdicts
+            ? `Checklist: ${verdictCounts(rec.body.item_verdicts)}`
+            : "");
         const ageMs =
           typeof rec.createdAt === "number"
             ? store.now() - rec.createdAt
@@ -731,6 +774,7 @@ export function createInboxActions(store) {
     reply,
     note,
     pick,
+    decideItems,
     undo,
     retry,
     retryPending,

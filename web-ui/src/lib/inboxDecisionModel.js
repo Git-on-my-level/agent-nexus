@@ -70,6 +70,9 @@ export function decisionOptions(entry) {
     alternativesOf(entry).map((a) => [a.action, a.consequence]),
   );
   const typed = typedOptions(entry);
+  // A checklist is answered per item. A recommendation is not a shortcut
+  // past it, so only options the agent typed stand beside it.
+  if (!typed.length && list(entry?.items).length) return [];
   const out = typed.length
     ? typed.map((o, index) => ({
         index,
@@ -111,6 +114,11 @@ export function decisionOptions(entry) {
       o.why = [names(o) ? "" : rec.action, rec.why].filter(Boolean).join(" — ");
   }
   return out.filter((o) => o.label).slice(0, 9);
+}
+
+/** True when a structured answer, not composer text, closes the ask. */
+export function hasChoices(entry) {
+  return list(entry?.items).length > 0 || decisionOptions(entry).length > 0;
 }
 
 /** The index of the option a decision entry chose, or -1. */

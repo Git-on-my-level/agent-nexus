@@ -96,10 +96,10 @@ export function createInboxThreadsClient(options = {}) {
     timeoutMs = 30_000,
   } = options;
 
-  async function request(method, path, { body, query, signal } = {}) {
+  async function request(method, path, { body, query, signal, blob = false } = {}) {
     const url =
       resolvePath(joinInboxPath(basePrefix, path)) + buildQuery(query);
-    const sendHeaders = new Headers({ accept: "application/json" });
+    const sendHeaders = new Headers({ accept: blob ? "image/*" : "application/json" });
     for (const [name, value] of Object.entries(headers() ?? {})) {
       if (text(value)) sendHeaders.set(name, text(value));
     }
@@ -138,7 +138,7 @@ export function createInboxThreadsClient(options = {}) {
     if (!response.ok) throw await readError(response);
     if (response.status === 204) return null;
     try {
-      return await response.json();
+      return await (blob ? response.blob() : response.json());
     } catch {
       throw new InboxApiError("The workspace sent an unreadable answer.", {
         status: response.status,
@@ -159,6 +159,13 @@ export function createInboxThreadsClient(options = {}) {
     },
     get(id, { signal } = {}) {
       return request("GET", thread(id), { signal });
+    },
+    /** An ask's image as a Blob, read with the same credentials. */
+    attachment(id, { signal } = {}) {
+      return request("GET", `/attachments/${encodeURIComponent(text(id))}`, {
+        signal,
+        blob: true,
+      });
     },
     reply(id, body, { signal } = {}) {
       return post(thread(id, "/reply"), body, signal);
