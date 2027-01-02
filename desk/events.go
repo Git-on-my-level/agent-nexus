@@ -199,39 +199,57 @@ func (s *scope) eventHead(ctx context.Context) (int64, error) {
 }
 
 func (s *scope) readEvents(ctx context.Context, agent AgentID, after int64, limit int, kinds []string, page *EventPage) error {
-	rows, err := s.db.QueryContext(ctx, `SELECT seq,data FROM desk_outbox WHERE workspace_id=? AND agent_id=? AND actor_kind='human'
- AND seq>? AND kind IN (SELECT value FROM json_each(?)) ORDER BY seq LIMIT ?`, s.w, agent, after, string(pack(kinds)), limit+1)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		if len(page.Events) == limit {
-			page.HasMore = true
-			break
-		}
-		var seq int64
-		var raw []byte
-		var e Change
-		if err = rows.Scan(&seq, &raw); err != nil {
+	cursor := after
+	kindsJSON := string(pack(kinds))
+	for {
+		remaining := limit - len(page.Events)
+		rows, err := s.db.QueryContext(ctx, `SELECT seq,data FROM desk_outbox WHERE workspace_id=? AND agent_id=? AND actor_kind='human'
+ AND seq>? AND kind IN (SELECT value FROM json_each(?)) ORDER BY seq LIMIT ?`, s.w, agent, cursor, kindsJSON, remaining+1)
+		if err != nil {
 			return err
 		}
-		if err = json.Unmarshal(raw, &e); err != nil {
-			// Skip a corrupt outbox blob and advance past its seq so one bad row cannot stick the feed.
-			page.NextCursor = seq
-			continue
+		var scanned int
+		var lastSeq int64
+		var done bool
+		for rows.Next() {
+			scanned++
+			var seq int64
+			var raw []byte
+			if err = rows.Scan(&seq, &raw); err != nil {
+				rows.Close()
+				return err
+			}
+			lastSeq = seq
+			var e Change
+			if err = json.Unmarshal(raw, &e); err != nil {
+				// Skip a corrupt outbox blob and advance past its seq so one bad row cannot stick the feed.
+				if len(page.Events) < limit {
+					page.NextCursor = seq
+				}
+				continue
+			}
+			if len(page.Events) == limit {
+				page.HasMore = true
+				done = true
+				break
+			}
+			if e.Answer != nil && e.Answer.ProposalRevision == 0 {
+				e.Answer.ProposalRevision = e.ProposalRevision
+			}
+			page.Events = append(page.Events, e)
+			page.NextCursor = e.Seq
 		}
-		if e.Answer != nil && e.Answer.ProposalRevision == 0 {
-			e.Answer.ProposalRevision = e.ProposalRevision
+		if err = rows.Err(); err != nil {
+			rows.Close()
+			return err
 		}
-		page.Events = append(page.Events, e)
-		page.NextCursor = e.Seq
-	}
-	if err = rows.Err(); err != nil {
-		return err
-	}
-	if err = rows.Close(); err != nil {
-		return err
+		if err = rows.Close(); err != nil {
+			return err
+		}
+		if done || scanned < remaining+1 {
+			break
+		}
+		cursor = lastSeq
 	}
 	if !slices.ContainsFunc(page.Events, func(e Change) bool { return e.Kind == "reply" }) {
 		return nil
@@ -244,7 +262,7 @@ func (s *scope) readEvents(ctx context.Context, agent AgentID, after int64, limi
 				continue
 			}
 			// A replay of an older reply cannot acknowledge a newer follow-up.
-			if _, err = tx.Exec(`UPDATE desk_threads SET follow_up_picked_up_at=? WHERE workspace_id=? AND agent_id=? AND thread_id=?
+			if _, err := tx.Exec(`UPDATE desk_threads SET follow_up_picked_up_at=? WHERE workspace_id=? AND agent_id=? AND thread_id=?
  AND closed_at IS NULL AND turn='needs_agent' AND follow_up_version=? AND follow_up_picked_up_at IS NULL`, now.UnixNano(), s.w, agent, e.ID, e.Version); err != nil {
 				return err
 			}
