@@ -192,9 +192,17 @@ func (c deskClient) rpc(line []byte) object {
 		if !known {
 			return fail(-32602, "Unknown tool")
 		}
+		if p.Arguments == nil {
+			p.Arguments = object{}
+		}
 		text, err := c.callTool(p.Name, p.Arguments)
 		if err != nil {
 			text = err.Error()
+			if k, _ := p.Arguments["idempotency_key"].(string); k != "" {
+				text += "\nidempotency_key=" + k
+			} else if k, _ := p.Arguments["request_key"].(string); k != "" {
+				text += "\nrequest_key=" + k
+			}
 		}
 		response["result"] = object{"content": []object{{"type": "text", "text": text}}, "isError": err != nil}
 	default:

@@ -370,3 +370,46 @@ func TestTimelineTailKeepsProposalAndCaps(t *testing.T) {
 		t.Fatalf("Header mismatch: %+v err=%v", hdr, err)
 	}
 }
+
+func TestDeliveryAckBindsAttemptAndRelayRequestKey(t *testing.T) {
+	s := setup(t)
+	call := httpClient(t, s)
+	var receipt Receipt
+	if err := json.Unmarshal([]byte(call("a", "POST", "/v2/w/asks", `{"title":"Ack test","idempotency_key":"ack-1"}`, 200)), &receipt); err != nil {
+		t.Fatal(err)
+	}
+	type claimResp struct {
+		Delivery *OutboxEvent `json:"delivery"`
+	}
+	var c1 claimResp
+	if err := json.Unmarshal([]byte(call("a", "POST", "/v2/w/deliveries/claim", "", 200)), &c1); err != nil || c1.Delivery == nil || c1.Delivery.Attempts != 1 {
+		t.Fatalf("first claim: %+v err=%v", c1, err)
+	}
+	// Expire the first lease so a second claim advances attempts to 2.
+	past := time.Now().Add(-time.Minute).UnixNano()
+	if _, err := s.db.Exec("UPDATE desk_deliveries SET next_attempt_at=?, lease_until=? WHERE workspace_id='w' AND id=?", past, past, c1.Delivery.DeliveryID); err != nil {
+		t.Fatal(err)
+	}
+	var c2 claimResp
+	if err := json.Unmarshal([]byte(call("a", "POST", "/v2/w/deliveries/claim", "", 200)), &c2); err != nil || c2.Delivery == nil || c2.Delivery.Attempts != 2 {
+		t.Fatalf("second claim: %+v err=%v", c2, err)
+	}
+	ackPath := "/v2/w/deliveries/" + c2.Delivery.DeliveryID + "/ack"
+	// Empty / missing attempts is 400.
+	call("a", "POST", ackPath, "", 400)
+	call("a", "POST", ackPath, `{}`, 400)
+	// Stale attempt 1 is 409 and must leave attempt 2 delivered.
+	call("a", "POST", ackPath, `{"attempts":1}`, 409)
+	var status string
+	if err := s.db.QueryRow("SELECT status FROM desk_deliveries WHERE workspace_id='w' AND id=?", c2.Delivery.DeliveryID).Scan(&status); err != nil || status != string(Delivered) {
+		t.Fatalf("after stale ack status=%q err=%v", status, err)
+	}
+	// Current attempt 2 succeeds idempotently twice.
+	call("a", "POST", ackPath, `{"attempts":2}`, 200)
+	call("a", "POST", ackPath, `{"attempts":2}`, 200)
+
+	// Relay with request_key replays idempotently instead of returning 409.
+	relayPath := "/v2/w/asks/" + string(receipt.ID) + "/relay"
+	call("a", "POST", relayPath, `{"answer":"Approved","evidence":"chat","request_key":"rk-relay-1"}`, 200)
+	call("a", "POST", relayPath, `{"answer":"Approved","evidence":"chat","request_key":"rk-relay-1"}`, 200)
+}

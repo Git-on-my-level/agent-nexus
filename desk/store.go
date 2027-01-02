@@ -25,7 +25,7 @@ type Scope interface {
 	List(context.Context, Mailbox, string) (Page, error)
 	Agents(context.Context) ([]Agent, error)
 	Claim(context.Context, AgentID, time.Time) (OutboxEvent, error)
-	Ack(context.Context, AgentID, string, time.Time) error
+	Ack(context.Context, AgentID, string, int, time.Time) error
 	Put(context.Context, DashboardSnapshot) error
 	DeleteDashboard(context.Context, string) (bool, error)
 	Dashboards(context.Context, string) ([]DashboardSnapshot, error)
