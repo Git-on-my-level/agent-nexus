@@ -11,7 +11,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createAttentionHost, externalLink } from "$lib/attentionHost.js";
 import InboxShell from "$lib/components/inbox/InboxShell.svelte";
 import { InboxThreadsStore } from "$lib/inboxThreadsStore.svelte.js";
-import { replyDestination } from "$lib/inboxDestination.js";
+import { decideDestination, replyDestination } from "$lib/inboxDestination.js";
 import DeskInboxShell from "$lib/components/inbox/DeskInboxShell.svelte";
 import { fakeCore, thread, detailOf } from "./inboxStoreFixtures.js";
 
@@ -512,5 +512,9 @@ it("keeps an offline stale Desk owner addressable and resolves non-reply asks to
       row: { has_open_proposal: true, supports_replies: false },
       entries: null,
     }),
-  ).toEqual({ mailbox: "done", turn: "needs_agent" });
+  ).toEqual({ mailbox: "inbox", turn: "needs_human" });
+  expect(decideDestination({ desk: true })).toEqual({
+    mailbox: "done",
+    turn: "needs_agent",
+  });
 });
