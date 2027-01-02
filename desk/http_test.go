@@ -285,3 +285,131 @@ func TestHumanWebAnswers(t *testing.T) {
 	bad := call("a", "PUT", "/v2/w/dashboards/bad-report", `{"generation":1,"report":{"kind":"anx.visual-report","schema_version":1,"title":"Bad","summary":"Bad","generated_at":"2026-12-27T00:00:00Z","projects":[],"sources":[],"panels":[]}}`, 400)
 	check(bad, `"error":"Bad Request"`, `"details":[`, `projects`)
 }
+
+func TestTimelineTailKeepsProposalAndCaps(t *testing.T) {
+	s := setup(t)
+	call := httpClient(t, s)
+	ctx := context.Background()
+	r := parseJSON[Receipt](t, call("a", "POST", "/v2/w/asks", `{"idempotency_key":"fat","title":"Fat timeline?","options":[{"label":"Yes","value":"yes"},{"label":"No","value":"no"}]}`, 200))
+	humanScope := s.ForHuman("h", []WorkspaceID{"w"})
+	for i := 1; i <= 120; i++ {
+		if _, err := humanScope.Apply(ctx, r.ID, Event{Kind: "note", Body: fmt.Sprintf("note-%03d", i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	type detailResp struct {
+		EntriesTruncated bool `json:"entries_truncated"`
+		Entries          []struct {
+			ID    string `json:"id"`
+			Kind  string `json:"kind"`
+			Title string `json:"title"`
+			Body  string `json:"body"`
+		} `json:"entries"`
+	}
+
+	threadPath := "/v2/w/inbox/threads/" + string(r.ID)
+	getResp := parseJSON[detailResp](t, call("h", "GET", threadPath, "", 200))
+	if !getResp.EntriesTruncated {
+		t.Fatal("expected entries_truncated=true on GET")
+	}
+	if len(getResp.Entries) > 101 || len(getResp.Entries) < 2 {
+		t.Fatalf("unexpected entry count: %d", len(getResp.Entries))
+	}
+	if getResp.Entries[0].Kind != "proposal" || getResp.Entries[0].Title != "Fat timeline?" || getResp.Entries[0].ID != string(r.ID)+":0" {
+		t.Fatalf("first entry should be pinned proposal, got %+v", getResp.Entries[0])
+	}
+	last := getResp.Entries[len(getResp.Entries)-1]
+	if last.Body != "note-120" || last.ID != fmt.Sprintf("%s:%d", r.ID, 120) {
+		t.Fatalf("last entry should be note-120 with seq-based id, got %+v", last)
+	}
+	for _, e := range getResp.Entries {
+		if e.Body == "note-005" {
+			t.Fatal("middle note-005 should not be in the tail page")
+		}
+	}
+
+	// POST action also returns the capped tail including the new note and pinned proposal.
+	postResp := parseJSON[detailResp](t, call("h", "POST", threadPath+"/note", `{"body":"note-121"}`, 200))
+	if !postResp.EntriesTruncated || len(postResp.Entries) > 101 {
+		t.Fatalf("POST tail not capped: truncated=%v len=%d", postResp.EntriesTruncated, len(postResp.Entries))
+	}
+	if postResp.Entries[0].Kind != "proposal" || postResp.Entries[len(postResp.Entries)-1].Body != "note-121" {
+		t.Fatalf("POST tail missing proposal or latest note: first=%+v last=%+v", postResp.Entries[0], postResp.Entries[len(postResp.Entries)-1])
+	}
+
+	// Agent GET /asks/{id} also caps the timeline.
+	agentResp := parseJSON[detailResp](t, call("a", "GET", "/v2/w/asks/"+string(r.ID), "", 200))
+	if !agentResp.EntriesTruncated || len(agentResp.Entries) > 101 || agentResp.Entries[0].Kind != "proposal" {
+		t.Fatalf("agent GET not capped: truncated=%v len=%d", agentResp.EntriesTruncated, len(agentResp.Entries))
+	}
+
+	// Paging older entries with entries_before returns earlier notes and omits the latest.
+	// Oldest tail entry on postResp (index 1, right after pinned seq 1) is seq 23 (note-022).
+	older := parseJSON[detailResp](t, call("h", "GET", fmt.Sprintf("%s?entries_before=%d", threadPath, 23), "", 200))
+	if older.EntriesTruncated {
+		t.Fatal("expected final older page not to be truncated")
+	}
+	var sawMiddle, sawLatest bool
+	for _, e := range older.Entries {
+		if e.Body == "note-005" {
+			sawMiddle = true
+		}
+		if e.Body == "note-121" {
+			sawLatest = true
+		}
+	}
+	if !sawMiddle || sawLatest {
+		t.Fatalf("older page mismatch: sawMiddle=%v sawLatest=%v", sawMiddle, sawLatest)
+	}
+	call("h", "GET", threadPath+"?entries_before=-1", "", 400)
+
+	// Header loads the projection without entries.
+	hdr, err := s.In("w").Header(ctx, "w", r.ID)
+	if err != nil || hdr.ID != r.ID || hdr.Version != 122 || len(hdr.Entries) != 0 {
+		t.Fatalf("Header mismatch: %+v err=%v", hdr, err)
+	}
+}
+
+func TestDeliveryAckBindsAttemptAndRelayRequestKey(t *testing.T) {
+	s := setup(t)
+	call := httpClient(t, s)
+	var receipt Receipt
+	if err := json.Unmarshal([]byte(call("a", "POST", "/v2/w/asks", `{"title":"Ack test","idempotency_key":"ack-1"}`, 200)), &receipt); err != nil {
+		t.Fatal(err)
+	}
+	type claimResp struct {
+		Delivery *OutboxEvent `json:"delivery"`
+	}
+	var c1 claimResp
+	if err := json.Unmarshal([]byte(call("a", "POST", "/v2/w/deliveries/claim", "", 200)), &c1); err != nil || c1.Delivery == nil || c1.Delivery.Attempts != 1 {
+		t.Fatalf("first claim: %+v err=%v", c1, err)
+	}
+	// Expire the first lease so a second claim advances attempts to 2.
+	past := time.Now().Add(-time.Minute).UnixNano()
+	if _, err := s.db.Exec("UPDATE desk_deliveries SET next_attempt_at=?, lease_until=? WHERE workspace_id='w' AND id=?", past, past, c1.Delivery.DeliveryID); err != nil {
+		t.Fatal(err)
+	}
+	var c2 claimResp
+	if err := json.Unmarshal([]byte(call("a", "POST", "/v2/w/deliveries/claim", "", 200)), &c2); err != nil || c2.Delivery == nil || c2.Delivery.Attempts != 2 {
+		t.Fatalf("second claim: %+v err=%v", c2, err)
+	}
+	ackPath := "/v2/w/deliveries/" + c2.Delivery.DeliveryID + "/ack"
+	// Empty / missing attempts is 400.
+	call("a", "POST", ackPath, "", 400)
+	call("a", "POST", ackPath, `{}`, 400)
+	// Stale attempt 1 is 409 and must leave attempt 2 delivered.
+	call("a", "POST", ackPath, `{"attempts":1}`, 409)
+	var status string
+	if err := s.db.QueryRow("SELECT status FROM desk_deliveries WHERE workspace_id='w' AND id=?", c2.Delivery.DeliveryID).Scan(&status); err != nil || status != string(Delivered) {
+		t.Fatalf("after stale ack status=%q err=%v", status, err)
+	}
+	// Current attempt 2 succeeds idempotently twice.
+	call("a", "POST", ackPath, `{"attempts":2}`, 200)
+	call("a", "POST", ackPath, `{"attempts":2}`, 200)
+
+	// Relay with request_key replays idempotently instead of returning 409.
+	relayPath := "/v2/w/asks/" + string(receipt.ID) + "/relay"
+	call("a", "POST", relayPath, `{"answer":"Approved","evidence":"chat","request_key":"rk-relay-1"}`, 200)
+	call("a", "POST", relayPath, `{"answer":"Approved","evidence":"chat","request_key":"rk-relay-1"}`, 200)
+}

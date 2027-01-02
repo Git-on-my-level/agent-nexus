@@ -91,6 +91,7 @@ type Answer struct {
 	ItemVerdicts map[string]string `json:"item_verdicts,omitempty"`
 }
 type Entry struct {
+	seq   int64         // 1-based desk_entries.seq when loaded from storage
 	Kind  string        `json:"kind"`
 	Body  string        `json:"body"`
 	Actor PrincipalInfo `json:"actor"`
@@ -118,6 +119,7 @@ type Thread struct {
 	Expired                      bool       `json:"expired"`
 	followUpVersion, answerFloor int64
 	hasAnswer                    bool
+	entriesTruncated             bool
 	lastUsed                     *time.Time
 	webhookOnline                bool
 	decisions                    map[int64]Answer

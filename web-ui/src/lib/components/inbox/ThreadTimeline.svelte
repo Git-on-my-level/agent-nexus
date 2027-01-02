@@ -120,6 +120,21 @@
 </script>
 
 <div class="thread">
+  {#if detail?.entries_truncated}
+    <button
+      class="summary-fold"
+      type="button"
+      data-load-earlier
+      disabled={Boolean(store.loadingOlder?.[row.key])}
+      onclick={() => void store.loadEarlierEntries(row.key)}
+    >
+      <span class="summary-fold-text">Older history is not loaded yet</span>
+      <span class="summary-fold-toggle">
+        {#if store.loadingOlder?.[row.key]}Loading earlier…{:else}Load earlier<Icon name="chevU" />{/if}
+      </span>
+    </button>
+  {/if}
+
   {#if fold.collapsible}
     <SummaryFold
       summary={detail?.summary_text ?? row.summary_text ?? ""}

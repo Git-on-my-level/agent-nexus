@@ -18,10 +18,50 @@ import (
 
 var version = "v2.1.0"
 
+type usageError struct{ err error }
+
+func (e usageError) Error() string { return e.err.Error() }
+func (e usageError) Unwrap() error { return e.err }
+
+type statusError struct {
+	code   int
+	status string
+	detail string
+}
+
+func (e *statusError) Error() string {
+	if e.detail != "" {
+		return fmt.Sprintf("Desk returned %s: %s", e.status, e.detail)
+	}
+	return fmt.Sprintf("Desk returned %s", e.status)
+}
+
+func exitCode(err error) int {
+	if err == nil {
+		return 0
+	}
+	var ue usageError
+	if errors.As(err, &ue) {
+		return 2
+	}
+	var se *statusError
+	if errors.As(err, &se) {
+		switch se.code {
+		case http.StatusConflict:
+			return 3
+		case http.StatusBadRequest, http.StatusUnprocessableEntity:
+			return 4
+		case http.StatusUnauthorized, http.StatusForbidden:
+			return 5
+		}
+	}
+	return 1
+}
+
 func main() {
 	if err := run(os.Args[1:], os.Getenv, os.Stdin, os.Stdout, os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		os.Exit(exitCode(err))
 	}
 }
 
@@ -66,7 +106,7 @@ func run(argv []string, getenv func(string) string, stdin io.Reader, stdout, std
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
 		}
-		return err
+		return usageError{err}
 	}
 	if *showVersion {
 		fmt.Fprintln(stdout, version)
@@ -88,24 +128,24 @@ func run(argv []string, getenv func(string) string, stdin io.Reader, stdout, std
 		*token = getenv("ANX_DESK_TOKEN")
 	}
 	if *token == "" {
-		return errors.New("set ANX_DESK_TOKEN or --token")
+		return usageError{errors.New("set ANX_DESK_TOKEN or --token")}
 	}
 	args := fs.Args()
 	if len(args) > 0 && args[0] == "ask" {
 		rest, err := images.take(args[1:])
 		if err != nil {
-			return err
+			return usageError{err}
 		}
 		args = append([]string{"ask"}, rest...)
 	} else if len(images) > 0 {
-		return errors.New("--image works only with ask")
+		return usageError{errors.New("--image works only with ask")}
 	}
 	client := deskClient{strings.TrimRight(*base, "/") + "/v2/" + url.PathEscape(*workspace), *token}
 	if len(args) > 0 {
 		switch args[0] {
 		case "mcp":
 			if len(args) != 1 {
-				return errors.New(usage)
+				return usageError{errors.New(usage)}
 			}
 			return client.mcp(stdin, stdout)
 		case "events", "listen":
@@ -116,11 +156,11 @@ func run(argv []string, getenv func(string) string, stdin io.Reader, stdout, std
 	if len(args) > 0 && args[0] == "ask" {
 		var err error
 		if args, err = attached.parse(args); err != nil {
-			return err
+			return usageError{err}
 		}
 	}
 	if len(args) < 2 {
-		return errors.New(usage)
+		return usageError{errors.New(usage)}
 	}
 	command, id := args[0], args[1]
 	args = args[2:]
@@ -154,16 +194,28 @@ func run(argv []string, getenv func(string) string, stdin io.Reader, stdout, std
 		}
 		return nil
 	}
+	ensureKey := func(field string) {
+		if *key != "" {
+			payload[field] = *key
+			return
+		}
+		if cur, _ := payload[field].(string); cur != "" {
+			return
+		}
+		minted := uuid.NewString()
+		payload[field] = minted
+		fmt.Fprintf(stderr, "%s=%s\n", field, minted)
+	}
 	switch command {
 	case "thread":
 		if len(args) != 0 {
-			return errors.New(usage)
+			return usageError{errors.New(usage)}
 		}
 		path = "/asks/" + url.PathEscape(id)
 		method = "GET"
 	case "reply-agent", "revise":
 		if len(args) == 0 {
-			return errors.New(usage)
+			return usageError{errors.New(usage)}
 		}
 		path = "/asks/" + url.PathEscape(id)
 		if command == "reply-agent" {
@@ -171,7 +223,7 @@ func run(argv []string, getenv func(string) string, stdin io.Reader, stdout, std
 			flags.SetOutput(stderr)
 			v := flags.Int64("version", 0, "current thread version")
 			if flags.Parse(args[1:]) != nil || flags.NArg() != 0 || *v < 0 {
-				return errors.New(usage)
+				return usageError{errors.New(usage)}
 			}
 			if *v != 0 {
 				payload["version"] = *v
@@ -180,19 +232,14 @@ func run(argv []string, getenv func(string) string, stdin io.Reader, stdout, std
 			path += "/reply"
 		} else {
 			if len(args) != 1 || args[0] != "-" {
-				return errors.New(usage)
+				return usageError{errors.New(usage)}
 			}
 			if err := read("-"); err != nil {
 				return err
 			}
 			path += "/revise"
 		}
-		if *key != "" {
-			payload["request_key"] = *key
-		}
-		if payload["request_key"] == nil {
-			payload["request_key"] = uuid.NewString()
-		}
+		ensureKey("request_key")
 	case "webhook":
 		path = "/webhook"
 		switch {
@@ -204,11 +251,11 @@ func run(argv []string, getenv func(string) string, stdin io.Reader, stdout, std
 		case id == "delete" && len(args) == 0:
 			method = "DELETE"
 		default:
-			return errors.New(usage)
+			return usageError{errors.New(usage)}
 		}
 	case "ask", "tell":
 		if len(args) > 1 {
-			return errors.New(usage)
+			return usageError{errors.New(usage)}
 		}
 		path += "/" + command + "s"
 		if id == "-" {
@@ -225,36 +272,33 @@ func run(argv []string, getenv func(string) string, stdin io.Reader, stdout, std
 		if err := client.attach(payload, images); err != nil {
 			return err
 		}
-		if *key != "" {
-			payload["idempotency_key"] = *key
-		}
-		if payload["idempotency_key"] == nil {
-			payload["idempotency_key"] = uuid.NewString()
-		}
+		ensureKey("idempotency_key")
 	case "relay", "withdraw", "witness":
 		path += "/asks/" + url.PathEscape(id) + "/" + command
 		if command == "relay" {
 			if len(args) != 2 {
-				return errors.New(usage)
+				return usageError{errors.New(usage)}
 			}
 			payload["answer"] = args[0]
 			payload["evidence"] = args[1]
 		} else if len(args) > 1 {
-			return errors.New(usage)
+			return usageError{errors.New(usage)}
 		} else if command == "withdraw" {
 			payload["reason"] = optional()
 		} else {
 			payload["evidence"] = optional()
 		}
+		ensureKey("request_key")
 	case "reply":
 		if len(args) != 1 {
-			return errors.New(usage)
+			return usageError{errors.New(usage)}
 		}
 		path += "/inbox/threads/" + url.PathEscape(id) + "/reply"
 		payload["body"] = args[0]
+		ensureKey("request_key")
 	case "await":
 		if len(args) != 0 {
-			return errors.New(usage)
+			return usageError{errors.New(usage)}
 		}
 		method = "GET"
 		path += "/asks?ids=" + url.QueryEscape(id) + "&wait=" + url.QueryEscape(wait.String())
@@ -273,10 +317,10 @@ func run(argv []string, getenv func(string) string, stdin io.Reader, stdout, std
 		} else if id == "delete" && len(args) == 1 {
 			method = "DELETE"
 		} else {
-			return errors.New(usage)
+			return usageError{errors.New(usage)}
 		}
 	default:
-		return errors.New(usage)
+		return usageError{errors.New(usage)}
 	}
 	return client.send(method, path, payload, stdout, *raw)
 }
@@ -318,10 +362,11 @@ func (c deskClient) roundTrip(method, path, contentType string, body io.Reader) 
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
 		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		if msg := strings.TrimSpace(string(detail)); msg != "" {
-			return nil, fmt.Errorf("Desk returned %s: %s", resp.Status, msg)
+		return nil, &statusError{
+			code:   resp.StatusCode,
+			status: resp.Status,
+			detail: strings.TrimSpace(string(detail)),
 		}
-		return nil, fmt.Errorf("Desk returned %s", resp.Status)
 	}
 	var result json.RawMessage
 	if err = json.NewDecoder(resp.Body).Decode(&result); err != nil {

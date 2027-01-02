@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -25,6 +26,7 @@ func TestConcurrentHandles(t *testing.T) {
 	for pragma, want := range map[string]string{
 		"foreign_keys": "1", "busy_timeout": "5000", "journal_mode": "wal",
 		"cache_size": "-32000", "temp_store": "2", "wal_autocheckpoint": "1000", "synchronous": "2",
+		"journal_size_limit": "67108864",
 	} {
 		var got string
 		if err := drain.db.QueryRow("PRAGMA " + pragma).Scan(&got); err != nil || got != want {
@@ -52,7 +54,7 @@ func TestConcurrentHandles(t *testing.T) {
 				t.Errorf("claim %d: %v", i, err)
 				return
 			}
-			if err := worker.Ack(ctx, "a", ev.DeliveryID, time.Now()); err != nil {
+			if err := worker.Ack(ctx, "a", ev.DeliveryID, ev.Attempts, time.Now()); err != nil {
 				t.Errorf("ack %d: %v", i, err)
 				return
 			}
@@ -167,5 +169,62 @@ func TestReopenRebuildsRelayMailbox(t *testing.T) {
 	page, err := reopened.ForHuman("h", []WorkspaceID{"w"}).List(ctx, "inbox", "")
 	if err != nil || len(page.Threads) != 1 || page.Threads[0].Ask.Key != "relay" || page.Counts["done"] != 1 || page.Counts["fyi"] != 1 || page.Counts["waiting"] != 0 {
 		t.Fatal(page, err)
+	}
+}
+
+func TestDeskWALTruncate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "desk.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	a := s.In("w")
+	for i := range 25 {
+		if _, err := a.Create(ctx, "a", Ask{Key: fmt.Sprintf("wal-%d", i), Title: "WAL test"}, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	busy, _, _, err := s.Checkpoint(ctx)
+	if err != nil || busy != 0 {
+		t.Fatalf("checkpoint: busy=%d err=%v", busy, err)
+	}
+	if info, err := os.Stat(path + "-wal"); err == nil && info.Size() > journalSizeLimitBytes {
+		t.Fatalf("wal size %d exceeds limit %d", info.Size(), journalSizeLimitBytes)
+	}
+	// An active read transaction pins old frames; TRUNCATE must not lose committed rows.
+	readTx, err := s.ReadDB().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var beforeCount int
+	if err := readTx.QueryRowContext(ctx, "SELECT count(*) FROM desk_threads").Scan(&beforeCount); err != nil {
+		t.Fatal(err)
+	}
+	r, err := a.Create(ctx, "a", Ask{Key: "during-pin", Title: "Pinned write"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if _, _, _, err := s.Checkpoint(ctx); err != nil {
+		t.Fatalf("checkpoint during read pin: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed >= time.Second {
+		t.Fatalf("checkpoint during read pin stalled %v (want <1s)", elapsed)
+	}
+	if err := readTx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.In("w").Header(ctx, "w", r.ID)
+	if err != nil || got.Ask.Key != "during-pin" {
+		t.Fatalf("committed row lost after pinned checkpoint: %+v err=%v", got, err)
+	}
+	busy, _, _, err = s.Checkpoint(ctx)
+	if err != nil || busy != 0 {
+		t.Fatalf("post-pin checkpoint: busy=%d err=%v", busy, err)
+	}
+	if info, err := os.Stat(path + "-wal"); err == nil && info.Size() != 0 {
+		t.Fatalf("expected truncated 0-byte wal after release, got %d", info.Size())
 	}
 }

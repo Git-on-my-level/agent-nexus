@@ -96,3 +96,41 @@ it("discards late list and detail results when the reader changes", async () => 
   expect(store.selectedKey).toBe("");
   expect(store.details).toEqual({});
 });
+
+it("loads earlier truncated entries via entriesBefore and merges them in order", async () => {
+  const core = fakeCore([thread("a")]);
+  const store = makeStore(core);
+  const key = KEY("a");
+  const base = thread("a");
+  core.client.get.mockResolvedValueOnce({
+    ...detailOf(base, [
+      { id: "a:0", kind: "proposal", title: "Root" },
+      { id: "a:21", kind: "note", body: "n-21" },
+      { id: "a:22", kind: "note", body: "n-22" },
+    ]),
+    entries_truncated: true,
+  });
+  await store.select(key);
+  expect(store.detail.entries_truncated).toBe(true);
+
+  core.client.get.mockResolvedValueOnce({
+    ...detailOf(base, [
+      { id: "a:0", kind: "proposal", title: "Root" },
+      { id: "a:1", kind: "note", body: "n-1" },
+      { id: "a:20", kind: "note", body: "n-20" },
+    ]),
+    entries_truncated: false,
+  });
+  const ok = await store.loadEarlierEntries(key);
+  expect(ok).toBe(true);
+  expect(core.client.get).toHaveBeenLastCalledWith("a", { entriesBefore: 22 });
+  expect(store.detail.entries.map((e) => e.id)).toEqual([
+    "a:0",
+    "a:1",
+    "a:20",
+    "a:21",
+    "a:22",
+  ]);
+  expect(store.detail.entries_truncated).toBe(false);
+  expect(store.expanded[key]).toBe(true);
+});

@@ -62,6 +62,7 @@ export class InboxThreadsStore {
   waitingPreview = $state([]);
 
   expanded = $state({});
+  loadingOlder = $state({});
   drafts = $state({});
   toOverride = $state({});
   /** key -> [{ id, body, state: "holding" | "sending" | "failed", error }] */
@@ -257,6 +258,51 @@ export class InboxThreadsStore {
 
   loadDetail(key, { quiet = false } = {}) {
     return this.#detailReader.loadDetail(key, quiet);
+  }
+
+  async loadEarlierEntries(key) {
+    const entry = this.details[key];
+    const current = entry?.detail;
+    if (!current?.entries_truncated || this.loadingOlder[key]) return false;
+    const seqOf = (item) => {
+      const raw = String(item?.id ?? "");
+      const idx = raw.lastIndexOf(":");
+      if (idx < 0) return Number.MAX_SAFE_INTEGER;
+      const n = Number(raw.slice(idx + 1));
+      return Number.isInteger(n) && n >= 0 ? n + 1 : Number.MAX_SAFE_INTEGER;
+    };
+    let before = 0;
+    for (const item of current.entries ?? []) {
+      const seq = seqOf(item);
+      if (seq > 1 && (before === 0 || seq < before)) before = seq;
+    }
+    if (!before) return false;
+    const { workspaceKey, threadId } = splitRowKey(key);
+    const ws = this.workspace(workspaceKey);
+    if (!ws?.client) return false;
+    const epoch = this.epoch;
+    this.loadingOlder = { ...this.loadingOlder, [key]: true };
+    try {
+      const older = await ws.client.get(threadId, { entriesBefore: before });
+      if (epoch !== this.epoch) return false;
+      const latest = this.details[key]?.detail ?? current;
+      const byId = new Map();
+      for (const item of [...(older?.entries ?? []), ...(latest.entries ?? [])]) {
+        if (item?.id) byId.set(item.id, item);
+      }
+      const merged = [...byId.values()].sort((a, b) => seqOf(a) - seqOf(b));
+      this.applyDetail(key, {
+        ...latest,
+        entries: merged,
+        entries_truncated: Boolean(older?.entries_truncated),
+      });
+      this.expanded = { ...this.expanded, [key]: true };
+      return true;
+    } finally {
+      const next = { ...this.loadingOlder };
+      delete next[key];
+      this.loadingOlder = next;
+    }
   }
 
   prefetchDetail(key) {

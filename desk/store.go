@@ -16,6 +16,8 @@ type Scope interface {
 	Create(context.Context, AgentID, Ask, bool) (Receipt, error)
 	Apply(context.Context, ThreadID, Event) (Thread, error)
 	Get(context.Context, WorkspaceID, ThreadID) (Thread, error)
+	GetTail(context.Context, WorkspaceID, ThreadID, int, int64) (Thread, error)
+	Header(context.Context, WorkspaceID, ThreadID) (Thread, error)
 	Find(context.Context, AgentID, string) (Receipt, error)
 	Count(context.Context, AgentID) (int, error)
 	OpenAsks(context.Context, string) (OpenAsksPage, error)
@@ -23,7 +25,7 @@ type Scope interface {
 	List(context.Context, Mailbox, string) (Page, error)
 	Agents(context.Context) ([]Agent, error)
 	Claim(context.Context, AgentID, time.Time) (OutboxEvent, error)
-	Ack(context.Context, AgentID, string, time.Time) error
+	Ack(context.Context, AgentID, string, int, time.Time) error
 	FailedDeliveries(context.Context, AgentID, time.Time) (int, error)
 	Put(context.Context, DashboardSnapshot) error
 	DeleteDashboard(context.Context, string) (bool, error)

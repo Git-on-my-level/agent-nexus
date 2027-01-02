@@ -149,6 +149,10 @@ func (c deskClient) listen(argv []string, out, errOut io.Writer) error {
 			}
 		}
 		if err != nil {
+			var se *statusError
+			if errors.As(err, &se) && se.code >= 400 && se.code < 500 {
+				return err
+			}
 			fmt.Fprintln(errOut, err)
 			time.Sleep(backoff)
 			backoff = min(30*time.Second, backoff*2)

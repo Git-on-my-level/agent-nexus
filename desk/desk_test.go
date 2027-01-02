@@ -103,7 +103,7 @@ func TestScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.Ack(ctx, "x", o.DeliveryID, now) == nil {
+	if a.Ack(ctx, "x", o.DeliveryID, o.Attempts, now) == nil {
 		t.Fatal("foreign ack")
 	}
 	if _, err = b.Claim(ctx, "x", now); err != sql.ErrNoRows {
@@ -113,8 +113,17 @@ func TestScope(t *testing.T) {
 	if err != nil || o2.Attempts != 2 || o2.DeliveryID != o.DeliveryID {
 		t.Fatal(err)
 	}
+	// Stale attempt 1 must not acknowledge attempt 2's lease.
+	if err = b.Ack(ctx, "x", o.DeliveryID, 1, o.LeaseUntil); err != Conflict {
+		t.Fatalf("stale attempt ack = %v, want Conflict", err)
+	}
+	var st string
+	var att int
+	if err = s.db.QueryRow("SELECT status,attempts FROM desk_deliveries WHERE workspace_id='b' AND id=?", o.DeliveryID).Scan(&st, &att); err != nil || st != string(Delivered) || att != 2 {
+		t.Fatalf("after stale ack: status=%q attempts=%d err=%v", st, att, err)
+	}
 	for range 2 {
-		if err = b.Ack(ctx, "x", o.DeliveryID, o.LeaseUntil); err != nil {
+		if err = b.Ack(ctx, "x", o.DeliveryID, o2.Attempts, o.LeaseUntil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -205,5 +214,102 @@ func TestCursor(t *testing.T) {
 			t.Fatal(th.ID)
 		}
 		seen[th.Receipt] = true
+	}
+}
+
+func TestPruneTerminalDeliveries(t *testing.T) {
+	s := setup(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	eightDaysAgo := now.Add(-8 * 24 * time.Hour).UnixNano()
+	oneHourAgo := now.Add(-time.Hour).UnixNano()
+	thirtyDaysAgo := now.Add(-30 * 24 * time.Hour).UnixNano()
+
+	// Seed a real outbox row so Claim can return the retained recorded row.
+	r, err := s.In("w").Create(ctx, "a", Ask{Key: "keep-recorded", Title: "Keep me"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Backdate the recorded delivery to 30 days ago and insert 3 additional rows.
+	if err := s.WriteTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`UPDATE desk_deliveries SET next_attempt_at=? WHERE workspace_id='w'`, thirtyDaysAgo); err != nil {
+			return err
+		}
+		rows := []struct {
+			id, status string
+			nextAt     int64
+			ackAt      any
+		}{
+			{"ack-old", "acknowledged", eightDaysAgo, eightDaysAgo},
+			{"failed-old", "failed", eightDaysAgo, nil},
+			{"ack-recent", "acknowledged", oneHourAgo, oneHourAgo},
+		}
+		for _, row := range rows {
+			if _, err := tx.Exec(`INSERT INTO desk_deliveries(workspace_id,id,agent_id,status,next_attempt_at,attempts,lease_until,acknowledged_at)
+ VALUES('w',?, 'a', ?, ?, 1, NULL, ?)`, row.id, row.status, row.nextAt, row.ackAt); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	deleted, err := s.PruneTerminalDeliveries(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deleted != 2 {
+		t.Fatalf("deleted = %d, want 2", deleted)
+	}
+	var remaining []string
+	rows, err := s.ReadDB().QueryContext(ctx, `SELECT status FROM desk_deliveries WHERE workspace_id='w' ORDER BY status`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var st string
+		if err := rows.Scan(&st); err != nil {
+			t.Fatal(err)
+		}
+		remaining = append(remaining, st)
+	}
+	if len(remaining) != 2 || remaining[0] != "acknowledged" || remaining[1] != "recorded" {
+		t.Fatalf("remaining statuses = %v, want [acknowledged recorded]", remaining)
+	}
+	claimed, err := s.In("w").Claim(ctx, "a", now)
+	if err != nil || claimed.ID != r.ID {
+		t.Fatalf("Claim after prune = %+v err=%v, want thread %s", claimed, err, r.ID)
+	}
+}
+
+func TestClaimSkipsCorruptOutboxBlob(t *testing.T) {
+	s := setup(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	r, err := s.In("w").Create(ctx, "a", Ask{Key: "good-claim", Title: "Valid"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	earlier := now.Add(-time.Minute).UnixNano()
+	if err := s.WriteTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT INTO desk_outbox(workspace_id,id,thread_id,data,seq,actor_kind,agent_id,kind,created_at)
+ VALUES('w','bad','t-bad',?,'9999','human','a','decide',?)`, []byte("{"), now.Format(time.RFC3339Nano)); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`INSERT INTO desk_deliveries(workspace_id,id,agent_id,status,next_attempt_at,attempts,lease_until,acknowledged_at)
+ VALUES('w','bad','a','recorded',?,0,NULL,NULL)`, earlier)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	claimed, err := s.In("w").Claim(ctx, "a", time.Now().UTC().Add(time.Second))
+	if err != nil || claimed.ID != r.ID {
+		t.Fatalf("Claim = %+v err=%v, want good thread %s", claimed, err, r.ID)
+	}
+	var badStatus string
+	if err := s.ReadDB().QueryRowContext(ctx, `SELECT status FROM desk_deliveries WHERE workspace_id='w' AND id='bad'`).Scan(&badStatus); err != nil || badStatus != string(Failed) {
+		t.Fatalf("bad delivery status = %q err=%v, want failed", badStatus, err)
 	}
 }
