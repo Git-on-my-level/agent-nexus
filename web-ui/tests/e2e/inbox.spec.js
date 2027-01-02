@@ -140,16 +140,42 @@ test("a follow-up moves to Waiting and an agent reply brings the conversation ba
   ]);
 });
 
+// Keeps the reader on a stale proposal. The shell reads the thread again after
+// it recovers pending sends, and that read would otherwise race a revision.
+async function holdableReads(page) {
+  const active = new Set();
+  let gate = null;
+  await page.route("**/inbox/threads**", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    await gate;
+    const read = route
+      .fetch()
+      .then((response) => route.fulfill({ response }))
+      // The page aborts reads that a newer one replaces.
+      .catch(() => {})
+      .finally(() => active.delete(read));
+    active.add(read);
+  });
+  return async function hold() {
+    let release;
+    gate = new Promise((resolve) => (release = resolve));
+    await Promise.all(active);
+    return release;
+  };
+}
+
 test("an actual revision conflict clears the stale pick and keeps the draft", async ({
   page,
   desk,
 }) => {
   const { thread_id } = await desk.ask(proposal);
+  const hold = await holdableReads(page);
   await desk.open();
   const draft = "Only after the backup finishes.";
   await reply(page).fill(draft);
   const stale = page.getByRole("radio", { name: /Deploy everywhere/ });
   await expect(stale).toBeEnabled();
+  const release = await hold();
   const revised = await desk.api(`asks/${thread_id}/revise`, {
     request_key: "replan",
     options: [{ id: "test", label: "Test in staging" }],
@@ -163,6 +189,7 @@ test("an actual revision conflict clears the stale pick and keeps the draft", as
   expect(response.request().postDataJSON().proposal_revision).toBe(1);
   expect(response.status()).toBe(409);
   await expect(page.getByText(/your choice was not recorded/)).toBeVisible();
+  release();
   const fresh = page.getByRole("radio", { name: /Test in staging/ });
   await expect(fresh).toBeEnabled();
   await expect(fresh).not.toBeChecked();
