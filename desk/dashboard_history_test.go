@@ -21,13 +21,13 @@ func TestDashboardHistory(t *testing.T) {
 		t.Helper()
 		var page struct {
 			Slug    string
-			History []DashboardSnapshot
+			Entries []DashboardSnapshot
 		}
 		if err := json.Unmarshal([]byte(call(token, "GET", dash+"/history"+query, "", 200)), &page); err != nil || page.Slug != "ops" {
 			t.Fatal(err, page.Slug)
 		}
 		out := []int64{}
-		for _, d := range page.History {
+		for _, d := range page.Entries {
 			if d.Slug != "ops" || d.ObservedAt.IsZero() || d.ValidUntil.IsZero() || len(d.Report) == 0 {
 				t.Fatalf("%+v", d)
 			}
